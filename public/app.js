@@ -223,6 +223,30 @@
       .trim();
   }
 
+  // Analytics: fire-and-forget; never let PostHog break the app.
+  function track(eventName, properties) {
+    try {
+      if (window.posthog && typeof window.posthog.capture === "function") {
+        window.posthog.capture(eventName, properties);
+      }
+    } catch (error) {
+      /* ignore analytics errors */
+    }
+  }
+
+  // Logs: structured PostHog log records for the lines this app adds on purpose.
+  // Nothing is written to the browser console and existing console output is untouched.
+  function logEvent(level, message, attributes) {
+    try {
+      const logger = window.posthog && window.posthog.logger;
+      if (logger && typeof logger[level] === "function") {
+        logger[level](message, attributes);
+      }
+    } catch (error) {
+      /* ignore logging errors */
+    }
+  }
+
   function announce(message) {
     els.srStatus.textContent = "";
     window.setTimeout(() => {
@@ -1205,6 +1229,14 @@
     if (!sheet) return;
     const changed = sheetId !== state.activeSheetId;
     if (changed) queueCurrentTime();
+    if (changed) {
+      track("sheet_selected", {
+        sheet_id: sheet.sheetId,
+        chapter_id: sheet.chapterId,
+        subject: sheet.subject,
+        question_count: sheet.questions.length,
+      });
+    }
     state.activeSheetId = sheetId;
     if (changed) {
       state.topic = "All";
@@ -1302,6 +1334,12 @@
     const record = ensureProgress(question.id);
     const nextHard = !record.isHard;
     updateProgress(question.id, { isHard: nextHard });
+    track("question_hard_toggled", {
+      sheet_id: record.sheetId,
+      chapter_id: record.chapterId,
+      question_id: question.id,
+      is_hard: nextHard,
+    });
     if (!reconcileAfterFilterSensitiveEdit(question.id)) renderAll();
     announce(nextHard ? `Question ${question.qNo} marked as hard.` : `Hard tag removed from question ${question.qNo}.`);
   }
@@ -1312,6 +1350,12 @@
     const record = ensureProgress(question.id);
     const nextBookmarked = !record.isBookmarked;
     updateProgress(question.id, { isBookmarked: nextBookmarked });
+    track("question_bookmark_toggled", {
+      sheet_id: record.sheetId,
+      chapter_id: record.chapterId,
+      question_id: question.id,
+      is_bookmarked: nextBookmarked,
+    });
     if (!reconcileAfterFilterSensitiveEdit(question.id)) renderAll();
     announce(nextBookmarked ? `Question ${question.qNo} bookmarked.` : `Bookmark removed from question ${question.qNo}.`);
   }
@@ -1324,6 +1368,7 @@
     if (next === state.language) return;
     state.language = next;
     saveSettings();
+    track("language_changed", { language: next });
     if (next === "hi" && question && !(question.hi && question.hi.trim())) {
       showToast("Hindi text is not available for this question.");
     }
@@ -1351,6 +1396,17 @@
       attempts: record.attempts + 1,
       lastAttemptedAt: nowIso(),
     });
+    track("question_answered", {
+      sheet_id: record.sheetId,
+      chapter_id: record.chapterId,
+      question_id: question.id,
+      topic: question.topic || "General",
+      is_correct: isRight,
+      selected_option: OPTION_KEYS[index],
+      time_spent_sec: record.timeSpentSec,
+      attempt_number: record.attempts,
+      timed_practice: state.timedPractice,
+    });
     state.noteOpen = true;
     renderAll();
     announce(isRight
@@ -1367,7 +1423,14 @@
     const question = getActiveQuestion();
     if (!question) return;
     ensureProgress(question.id);
+    const resetRecord = ensureProgress(question.id);
+    const previousStatus = resetRecord.status;
     updateProgress(question.id, { status: "unsolved", selectedOption: null, timeSpentSec: 0 });
+    track("question_reset", {
+      sheet_id: resetRecord.sheetId,
+      question_id: question.id,
+      previous_status: previousStatus,
+    });
     state.noteOpen = false;
     if (!reconcileAfterFilterSensitiveEdit(question.id)) renderAll();
     announce(state.timedPractice
@@ -1378,6 +1441,7 @@
   function toggleTimedPractice() {
     state.timedPractice = !state.timedPractice;
     saveSettings();
+    track("timed_practice_toggled", { enabled: state.timedPractice });
     renderAll();
     if (state.timedPractice) {
       showToast("Timed practice on. The timer is visible.");
@@ -1768,7 +1832,23 @@
 
     await syncNow({ pull: true, reason: "manual" });
     const result = await syncSheetsFromCloud({ pull: true, reason: "manual" });
-    if (result.offline) return;
+    if (result.offline) {
+      logEvent("warn", "manual cloud sync skipped: offline", {});
+      return;
+    }
+    logEvent(result.ok ? "info" : "warn", "manual cloud sync finished", {
+      sheets_ok: Boolean(result.ok),
+      sheets_pushed: result.pushed,
+      sheets_pending: result.pending,
+      cloud_unavailable: Boolean(result.unavailable),
+    });
+    track("cloud_sync_requested", {
+      sheets_ok: result.ok,
+      sheets_pushed: result.pushed,
+      sheets_pending: result.pending,
+      cloud_available: state.sync.available !== false,
+      progress_changes_pending: queueCount(),
+    });
 
     if (result.unavailable) {
       showToast("Progress synced. Sheet cloud storage is not set up yet. Run schema.sql.", 5200);
@@ -1839,6 +1919,18 @@
       const baseMessage = existing
         ? `Replaced “${imported.sheetName}” with ${imported.questions.length} questions.`
         : `Imported “${imported.sheetName}” with ${imported.questions.length} questions.`;
+      track("sheet_imported", {
+        sheet_id: imported.sheetId,
+        chapter_id: imported.chapterId,
+        subject: imported.subject,
+        question_count: imported.questions.length,
+        replaced_existing: Boolean(existing),
+      });
+      logEvent("info", "custom sheet imported", {
+        sheet_id: imported.sheetId,
+        question_count: imported.questions.length,
+        replaced_existing: Boolean(existing),
+      });
       markSheetPending(imported.sheetId);
       showToast(`${baseMessage} Saving to cloud…`, 2600);
       announce(baseMessage);
@@ -1860,6 +1952,7 @@
       showToast(message, stillPending ? 6200 : 4400);
       announce(message);
     } catch (error) {
+      logEvent("warn", "custom sheet import failed", { stage: "validate_or_save" });
       showToast(`Import failed: ${error.message || "Invalid sheet JSON."}`, 5200);
     }
   }
@@ -1876,6 +1969,7 @@
       anchor.click();
       anchor.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      track("progress_exported", { question_count: Object.keys(state.progress).length });
       showToast("Progress exported as JSON.");
     } catch (error) {
       showToast("Could not export progress in this browser.", 4600);
