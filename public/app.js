@@ -230,6 +230,30 @@
     }, 30);
   }
 
+  // Analytics: no accounts exist, so events are captured anonymously via posthog-js.
+  function track(eventName, properties) {
+    try {
+      if (window.posthog && typeof window.posthog.capture === "function") {
+        window.posthog.capture(eventName, properties);
+      }
+    } catch (error) {
+      /* analytics must never break the app */
+    }
+  }
+
+  // PostHog logs: only lines written through this helper are exported. Attributes
+  // must be ids, counts or enums — never user data, file contents or error text.
+  function logToPostHog(level, message, attributes) {
+    try {
+      const logger = window.posthog && window.posthog.logger;
+      if (logger && typeof logger[level] === "function") {
+        logger[level](message, attributes);
+      }
+    } catch (error) {
+      /* logging must never break the app */
+    }
+  }
+
   // ── Safe rich text: **bold**, \frac{a}{b}, newlines ────────────────────
 
   function renderRich(input) {
@@ -846,6 +870,12 @@
     const retry = Boolean(options && options.retry);
     state.sync.syncing = false;
     state.sync.lastError = message;
+    logToPostHog("warn", "cloud sync failed", {
+      manual,
+      will_retry: retry,
+      online: navigator.onLine,
+      pending_changes: queueCount(),
+    });
 
     if (!navigator.onLine) {
       clearTimeout(state.sync.autoTimer);
@@ -1097,6 +1127,8 @@
       }
 
       if (manual) {
+        track("progress_synced", { changes_sent: sentTotal });
+        logToPostHog("info", "manual cloud sync completed", { changes_sent: sentTotal });
         const message = sentTotal > 0
           ? `Progress synced. ${sentTotal} ${sentTotal === 1 ? "change" : "changes"} saved to cloud.`
           : "Progress is up to date.";
@@ -1155,7 +1187,9 @@
   }
 
   function toggleTheme() {
-    applyTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
+    const nextTheme = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+    applyTheme(nextTheme);
+    track("theme_toggled", { theme: nextTheme });
   }
 
   // ── Navigation & practice actions ──────────────────────────────────────
@@ -1205,6 +1239,14 @@
     if (!sheet) return;
     const changed = sheetId !== state.activeSheetId;
     if (changed) queueCurrentTime();
+    if (changed) {
+      track("sheet_opened", {
+        sheet_id: sheet.sheetId,
+        chapter_id: sheet.chapterId,
+        subject: sheet.subject,
+        question_count: sheet.questions.length,
+      });
+    }
     state.activeSheetId = sheetId;
     if (changed) {
       state.topic = "All";
@@ -1302,6 +1344,7 @@
     const record = ensureProgress(question.id);
     const nextHard = !record.isHard;
     updateProgress(question.id, { isHard: nextHard });
+    track("question_hard_toggled", { question_id: question.id, sheet_id: state.activeSheetId, is_hard: nextHard });
     if (!reconcileAfterFilterSensitiveEdit(question.id)) renderAll();
     announce(nextHard ? `Question ${question.qNo} marked as hard.` : `Hard tag removed from question ${question.qNo}.`);
   }
@@ -1312,6 +1355,7 @@
     const record = ensureProgress(question.id);
     const nextBookmarked = !record.isBookmarked;
     updateProgress(question.id, { isBookmarked: nextBookmarked });
+    track("question_bookmark_toggled", { question_id: question.id, sheet_id: state.activeSheetId, is_bookmarked: nextBookmarked });
     if (!reconcileAfterFilterSensitiveEdit(question.id)) renderAll();
     announce(nextBookmarked ? `Question ${question.qNo} bookmarked.` : `Bookmark removed from question ${question.qNo}.`);
   }
@@ -1324,6 +1368,7 @@
     if (next === state.language) return;
     state.language = next;
     saveSettings();
+    track("language_changed", { language: next });
     if (next === "hi" && question && !(question.hi && question.hi.trim())) {
       showToast("Hindi text is not available for this question.");
     }
@@ -1351,6 +1396,17 @@
       attempts: record.attempts + 1,
       lastAttemptedAt: nowIso(),
     });
+    track("question_answered", {
+      question_id: question.id,
+      sheet_id: state.activeSheetId,
+      chapter_id: getActiveSheet() ? getActiveSheet().chapterId : null,
+      topic: question.topic || "General",
+      is_correct: isRight,
+      selected_option: OPTION_KEYS[index],
+      attempt_number: record.attempts,
+      time_spent_sec: record.timeSpentSec,
+      timed_practice: state.timedPractice,
+    });
     state.noteOpen = true;
     renderAll();
     announce(isRight
@@ -1367,6 +1423,7 @@
     const question = getActiveQuestion();
     if (!question) return;
     ensureProgress(question.id);
+    track("question_reset", { question_id: question.id, sheet_id: state.activeSheetId });
     updateProgress(question.id, { status: "unsolved", selectedOption: null, timeSpentSec: 0 });
     state.noteOpen = false;
     if (!reconcileAfterFilterSensitiveEdit(question.id)) renderAll();
@@ -1378,6 +1435,7 @@
   function toggleTimedPractice() {
     state.timedPractice = !state.timedPractice;
     saveSettings();
+    track("timed_practice_toggled", { enabled: state.timedPractice });
     renderAll();
     if (state.timedPractice) {
       showToast("Timed practice on. The timer is visible.");
@@ -1795,6 +1853,8 @@
     if (!file) return;
 
     if (file.size > MAX_IMPORT_BYTES) {
+      track("sheet_import_failed", { reason: "file_too_large", file_size_bytes: file.size });
+      logToPostHog("warn", "sheet import failed", { reason: "file_too_large" });
       showToast("That file is larger than 2 MB. Import a smaller Sheet JSON.", 4600);
       return;
     }
@@ -1811,6 +1871,8 @@
     try {
       parsed = JSON.parse(text);
     } catch (error) {
+      track("sheet_import_failed", { reason: "invalid_json" });
+      logToPostHog("warn", "sheet import failed", { reason: "invalid_json" });
       showToast("Import failed: the file is not valid JSON.", 4600);
       return;
     }
@@ -1839,6 +1901,10 @@
       const baseMessage = existing
         ? `Replaced “${imported.sheetName}” with ${imported.questions.length} questions.`
         : `Imported “${imported.sheetName}” with ${imported.questions.length} questions.`;
+      track("sheet_imported", {
+        question_count: imported.questions.length,
+        replaced_existing: Boolean(existing),
+      });
       markSheetPending(imported.sheetId);
       showToast(`${baseMessage} Saving to cloud…`, 2600);
       announce(baseMessage);
@@ -1860,6 +1926,8 @@
       showToast(message, stillPending ? 6200 : 4400);
       announce(message);
     } catch (error) {
+      track("sheet_import_failed", { reason: "validation_failed" });
+      logToPostHog("warn", "sheet import failed", { reason: "validation_failed" });
       showToast(`Import failed: ${error.message || "Invalid sheet JSON."}`, 5200);
     }
   }
@@ -1876,6 +1944,7 @@
       anchor.click();
       anchor.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      track("progress_exported", { question_count: Object.keys(state.progress).length });
       showToast("Progress exported as JSON.");
     } catch (error) {
       showToast("Could not export progress in this browser.", 4600);
