@@ -1,0 +1,2564 @@
+/* SSC Maths — Sheet Practice
+   Vanilla JS. No build step. Progress lives in localStorage and syncs to D1 in small batches. */
+(function () {
+  "use strict";
+
+  // ── Constants ─────────────────────────────────────────────────────────
+
+  const STORAGE = {
+    progress: "ssc-progress-v1",
+    customSheets: "ssc-custom-sheets-v1",
+    sheetsPending: "ssc-sheets-pending-v1",
+    settings: "ssc-settings-v1",
+    queue: "ssc-sync-queue-v1",
+    client: "ssc-sync-client-v1",
+    lastSync: "ssc-sync-last-v1",
+    theme: "ssc-theme-v1",
+  };
+
+  const STATUS_TABS = [
+    { key: "all", label: "All", dot: "all" },
+    { key: "unsolved", label: "Unsolved", dot: "unsolved" },
+    { key: "wrong", label: "Wrong", dot: "wrong" },
+    { key: "hard", label: "Hard", dot: "hard" },
+    { key: "bookmarked", label: "Bookmarked", dot: "bookmarked" },
+  ];
+
+  const OPTION_KEYS = ["A", "B", "C", "D"];
+  const VALID_STATUS = new Set(["unsolved", "right", "wrong"]);
+  const AUTO_SYNC_DELAY = 12000;
+  const SYNC_BATCH_SIZE = 100;
+  const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
+  const MAX_QUESTIONS = 500;
+  const MAX_TIME_SEC = 86400;
+  const CLIENT_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
+
+  const $ = (id) => document.getElementById(id);
+  const els = {
+    app: $("app"),
+    leftSidebar: $("leftSidebar"),
+    rightSidebar: $("rightSidebar"),
+    scrim: $("scrim"),
+    arena: $("arena"),
+    arenaScroll: $("arenaScroll"),
+    arenaInner: $("arenaInner"),
+    chapterList: $("chapterList"),
+    topicPills: $("topicPills"),
+    statusTabs: $("statusTabs"),
+    breadcrumb: $("breadcrumb"),
+    topProgress: $("topProgress"),
+    topProgressFill: $("topProgressFill"),
+    progressCard: $("progressCard"),
+    paletteGrid: $("paletteGrid"),
+    paletteMeta: $("paletteMeta"),
+    rightSheetName: $("rightSheetName"),
+    mobileChapter: $("mobileChapter"),
+    mobileSheet: $("mobileSheet"),
+    mobileProgress: $("mobileProgress"),
+    openLeftBtn: $("openLeftBtn"),
+    openRightBtn: $("openRightBtn"),
+    closeLeftBtn: $("closeLeftBtn"),
+    closeRightBtn: $("closeRightBtn"),
+    themeToggle: $("themeToggle"),
+    themeColorMeta: $("themeColorMeta"),
+    toggleLeftBtn: $("toggleLeftBtn"),
+    importBtn: $("importBtn"),
+    importFile: $("importFile"),
+    exportBtn: $("exportBtn"),
+    syncBtn: $("syncBtn"),
+    syncMeta: $("syncMeta"),
+    backBtn: $("backBtn"),
+    nextBtn: $("nextBtn"),
+    solutionBtn: $("solutionBtn"),
+    resetBtn: $("resetBtn"),
+    srStatus: $("srStatus"),
+    toast: $("toast"),
+  };
+
+  const mobileQuery = window.matchMedia("(max-width: 1119px)");
+
+  const state = {
+    sheets: [],
+    hierarchy: [],
+    customSheets: [],
+    progress: Object.create(null),
+    activeSheetId: null,
+    activeQuestionId: null,
+    topic: "All",
+    status: "all",
+    expanded: new Set(),
+    language: "en",
+    noteOpen: false,
+    leftCollapsed: false,
+    drawer: null,
+    drawerTrigger: null,
+    sync: {
+      clientId: "",
+      queue: Object.create(null),
+      phase: "local",
+      meta: "Saved locally",
+      lastSyncAt: null,
+      available: null,
+      lastError: "",
+      syncing: false,
+      autoTimer: null,
+      retryDelay: 15000,
+    },
+    sheetsSync: {
+      syncing: false,
+      available: null,
+      lastError: "",
+      retryTimer: null,
+      retryDelay: 15000,
+    },
+  };
+
+  // ── Small utilities ────────────────────────────────────────────────────
+
+  const ESCAPE_MAP = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  function esc(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, (ch) => ESCAPE_MAP[ch]);
+  }
+
+  function nowIso() {
+    return new Date().toISOString();
+  }
+
+  function cleanIso(value) {
+    if (typeof value !== "string" || !value) return null;
+    const time = Date.parse(value);
+    return Number.isFinite(time) ? new Date(time).toISOString() : null;
+  }
+
+  function clampInt(value, min, max, fallback) {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return fallback;
+    return Math.min(Math.max(Math.floor(number), min), max);
+  }
+
+  function formatTime(totalSeconds) {
+    const seconds = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+    const minutes = Math.floor(seconds / 60);
+    const rest = seconds % 60;
+    return `${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
+  }
+
+  function formatClock(iso) {
+    const date = new Date(iso);
+    if (!Number.isFinite(date.getTime())) return "";
+    return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+  }
+
+  function readJSON(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw === null ? fallback : JSON.parse(raw);
+    } catch (error) {
+      return fallback;
+    }
+  }
+
+  function writeJSON(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function readString(key, fallback) {
+    try {
+      const value = localStorage.getItem(key);
+      return value === null ? fallback : value;
+    } catch (error) {
+      return fallback;
+    }
+  }
+
+  function writeString(key, value) {
+    try {
+      localStorage.setItem(key, value);
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function makeClientId() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+      return window.crypto.randomUUID();
+    }
+    return `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+  }
+
+  function getClientId() {
+    let id = readString(STORAGE.client, "");
+    if (!CLIENT_ID_RE.test(id)) {
+      id = makeClientId();
+      writeString(STORAGE.client, id);
+    }
+    return id;
+  }
+
+  function safeImageUrl(raw) {
+    if (typeof raw !== "string") return "";
+    const value = raw.trim();
+    if (!value) return "";
+    try {
+      const url = new URL(value, window.location.href);
+      if (url.protocol === "http:" || url.protocol === "https:") return url.href;
+      if (url.protocol === "data:" && /^data:image\/(png|jpe?g|gif|webp|avif|svg\+xml);/i.test(value)) return value;
+    } catch (error) {
+      return "";
+    }
+    return "";
+  }
+
+  function plainText(value) {
+    return String(value == null ? "" : value)
+      .replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, "$1/$2")
+      .replace(/\*\*/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function announce(message) {
+    els.srStatus.textContent = "";
+    window.setTimeout(() => {
+      els.srStatus.textContent = message;
+    }, 30);
+  }
+
+  // ── Safe rich text: **bold**, \frac{a}{b}, newlines ────────────────────
+
+  function renderRich(input) {
+    const text = String(input == null ? "" : input);
+    let index = 0;
+
+    function readGroup(start) {
+      if (text[start] !== "{") return null;
+      let depth = 0;
+      for (let cursor = start; cursor < text.length; cursor += 1) {
+        if (text[cursor] === "{") depth += 1;
+        else if (text[cursor] === "}") {
+          depth -= 1;
+          if (depth === 0) return { content: text.slice(start + 1, cursor), next: cursor + 1 };
+        }
+      }
+      return null;
+    }
+
+    function parse(allowBold, closeOnBold) {
+      let html = "";
+      while (index < text.length) {
+        if (text.startsWith("**", index)) {
+          if (closeOnBold) return { html, closed: true };
+          if (allowBold) {
+            index += 2;
+            const inner = parse(false, true);
+            if (inner.closed) {
+              index += 2;
+              html += `<strong>${inner.html}</strong>`;
+            } else {
+              html += `**${inner.html}`;
+            }
+            continue;
+          }
+        }
+
+        if (text.startsWith("\\frac{", index)) {
+          const numerator = readGroup(index + 5);
+          if (numerator) {
+            const denominator = readGroup(numerator.next);
+            if (denominator) {
+              html += `<span class="frac" role="math"><span class="frac-num">${esc(numerator.content)}</span><span class="frac-den">${esc(denominator.content)}</span></span>`;
+              index = denominator.next;
+              continue;
+            }
+          }
+        }
+
+        const ch = text[index];
+        if (ch === "\n") {
+          html += "<br>";
+        } else {
+          html += esc(ch);
+        }
+        index += 1;
+      }
+      return { html, closed: false };
+    }
+
+    return parse(true, false).html;
+  }
+
+  // ── Sheet validation ───────────────────────────────────────────────────
+
+  function requireText(value, label, maxLength) {
+    if (typeof value !== "string") throw new Error(`${label} must be text.`);
+    const trimmed = value.trim();
+    if (!trimmed) throw new Error(`${label} is required.`);
+    if (trimmed.length > maxLength) throw new Error(`${label} must be ${maxLength} characters or fewer.`);
+    return trimmed;
+  }
+
+  function optionalText(value, label, maxLength) {
+    if (value === undefined || value === null) return "";
+    if (typeof value !== "string") throw new Error(`${label} must be text.`);
+    const trimmed = value.trim();
+    if (trimmed.length > maxLength) throw new Error(`${label} must be ${maxLength} characters or fewer.`);
+    return trimmed;
+  }
+
+  function normalizeSheet(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      throw new Error("Sheet JSON must be a single sheet object.");
+    }
+
+    const subject = requireText(raw.subject, "subject", 120);
+    const chapterId = requireText(raw.chapterId, "chapterId", 120);
+    const chapterName = requireText(raw.chapterName, "chapterName", 160);
+    const sheetId = requireText(raw.sheetId, "sheetId", 120);
+    const sheetName = requireText(raw.sheetName, "sheetName", 200);
+
+    if (!Array.isArray(raw.questions) || raw.questions.length === 0) {
+      throw new Error("questions must be a non-empty array.");
+    }
+    if (raw.questions.length > MAX_QUESTIONS) {
+      throw new Error(`A sheet can contain at most ${MAX_QUESTIONS} questions.`);
+    }
+
+    const seenIds = new Set();
+    const questions = raw.questions.map((item, index) => {
+      const position = index + 1;
+      if (!item || typeof item !== "object" || Array.isArray(item)) {
+        throw new Error(`Question ${position} must be an object.`);
+      }
+
+      const id = requireText(item.id, `questions[${index}].id`, 120);
+      if (["__proto__", "constructor", "prototype"].includes(id)) {
+        throw new Error(`Question ${position} uses a reserved id.`);
+      }
+      if (seenIds.has(id)) throw new Error(`Question id "${id}" is repeated inside this sheet.`);
+      seenIds.add(id);
+
+      const en = requireText(item.en, `questions[${index}].en`, 6000);
+      const hi = optionalText(item.hi, `questions[${index}].hi`, 6000);
+      const topic = optionalText(item.topic, `questions[${index}].topic`, 100) || "General";
+      const note = optionalText(item.note, `questions[${index}].note`, 8000);
+
+      if (!Array.isArray(item.options) || item.options.length !== 4) {
+        throw new Error(`Question ${position} ("${id}") must have exactly 4 options.`);
+      }
+      const options = item.options.map((option, optionIndex) =>
+        requireText(option, `questions[${index}].options[${optionIndex}]`, 1000)
+      );
+
+      if (!Number.isInteger(item.answer) || item.answer < 0 || item.answer > 3) {
+        throw new Error(`Question ${position} ("${id}") needs an answer from 0 to 3.`);
+      }
+
+      let imageUrl = "";
+      if (item.imageUrl !== undefined && item.imageUrl !== null && item.imageUrl !== "") {
+        const rawUrl = typeof item.imageUrl === "string" ? item.imageUrl.trim() : "";
+        if (!rawUrl || !safeImageUrl(rawUrl)) {
+          throw new Error(`Question ${position} ("${id}") has an imageUrl that is not http(s), relative or an image data URL.`);
+        }
+        imageUrl = rawUrl;
+      }
+
+      return {
+        id,
+        qNo: position,
+        topic,
+        en,
+        hi,
+        options,
+        answer: item.answer,
+        note,
+        imageUrl,
+      };
+    });
+
+    return { subject, chapterId, chapterName, sheetId, sheetName, questions };
+  }
+
+  function validateImport(raw, existingSheets) {
+    const sheet = normalizeSheet(raw);
+    const otherQuestionOwners = new Map();
+    for (const existing of existingSheets) {
+      if (existing.sheetId === sheet.sheetId) continue;
+      for (const question of existing.questions) otherQuestionOwners.set(question.id, existing.sheetName);
+    }
+    for (const question of sheet.questions) {
+      if (otherQuestionOwners.has(question.id)) {
+        throw new Error(`Question id "${question.id}" is already used in "${otherQuestionOwners.get(question.id)}". Question ids must be unique across sheets.`);
+      }
+    }
+    const sibling = existingSheets.find(
+      (existing) => existing.sheetId !== sheet.sheetId && existing.subject === sheet.subject && existing.chapterId === sheet.chapterId
+    );
+    if (sibling) sheet.chapterName = sibling.chapterName;
+    return sheet;
+  }
+
+  let baseSheetCache = null;
+  function getBaseSheets() {
+    if (baseSheetCache) return baseSheetCache;
+    const raw = Array.isArray(window.SSC_SHEETS) ? window.SSC_SHEETS : [];
+    const result = [];
+    for (const item of raw) {
+      try {
+        result.push(normalizeSheet(item));
+      } catch (error) {
+        console.error("Skipped a built-in sheet:", error.message);
+      }
+    }
+    baseSheetCache = result;
+    return result;
+  }
+
+  function loadCustomSheets() {
+    const raw = readJSON(STORAGE.customSheets, []);
+    if (!Array.isArray(raw)) return [];
+    const result = [];
+    for (const item of raw) {
+      try {
+        result.push(normalizeSheet(item));
+      } catch (error) {
+        console.warn("Skipped a saved sheet:", error.message);
+      }
+    }
+    return result;
+  }
+
+  function mergeSheets(base, custom) {
+    const byId = new Map();
+    for (const sheet of base) byId.set(sheet.sheetId, sheet);
+    for (const sheet of custom) byId.set(sheet.sheetId, sheet);
+    return Array.from(byId.values());
+  }
+
+  // ── Progress records ───────────────────────────────────────────────────
+
+  function normalizeProgressRecord(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    let status = VALID_STATUS.has(raw.status) ? raw.status : "unsolved";
+    let selectedOption =
+      Number.isInteger(raw.selectedOption) && raw.selectedOption >= 0 && raw.selectedOption <= 3
+        ? raw.selectedOption
+        : null;
+    if (status !== "unsolved" && selectedOption === null) status = "unsolved";
+    if (status === "unsolved") selectedOption = null;
+
+    return {
+      sheetId: typeof raw.sheetId === "string" ? raw.sheetId : "",
+      chapterId: typeof raw.chapterId === "string" ? raw.chapterId : "",
+      status,
+      selectedOption,
+      isHard: raw.isHard === true,
+      isBookmarked: raw.isBookmarked === true,
+      timeSpentSec: clampInt(raw.timeSpentSec, 0, MAX_TIME_SEC, 0),
+      attempts: clampInt(raw.attempts, 0, 1000000, 0),
+      lastAttemptedAt: cleanIso(raw.lastAttemptedAt),
+      updatedAt: cleanIso(raw.updatedAt) || new Date(0).toISOString(),
+    };
+  }
+
+  function loadProgress() {
+    const raw = readJSON(STORAGE.progress, {});
+    const out = Object.create(null);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+    for (const [questionId, record] of Object.entries(raw)) {
+      const clean = normalizeProgressRecord(record);
+      if (clean) out[questionId] = clean;
+    }
+    return out;
+  }
+
+  function changePayload(questionId, record) {
+    return {
+      questionId,
+      sheetId: record.sheetId,
+      chapterId: record.chapterId,
+      status: record.status,
+      selectedOption: record.selectedOption === undefined ? null : record.selectedOption,
+      isHard: record.isHard === true,
+      isBookmarked: record.isBookmarked === true,
+      timeSpentSec: clampInt(record.timeSpentSec, 0, MAX_TIME_SEC, 0),
+      attempts: clampInt(record.attempts, 0, 1000000, 0),
+      lastAttemptedAt: record.lastAttemptedAt || null,
+      updatedAt: record.updatedAt,
+    };
+  }
+
+  // ── Settings ───────────────────────────────────────────────────────────
+
+  function loadSettings() {
+    const raw = readJSON(STORAGE.settings, {});
+    const safe = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    return {
+      language: safe.language === "hi" ? "hi" : "en",
+      currentSheetId: typeof safe.currentSheetId === "string" ? safe.currentSheetId : "",
+      currentQuestionId: typeof safe.currentQuestionId === "string" ? safe.currentQuestionId : "",
+      expandedChapters: Array.isArray(safe.expandedChapters)
+        ? safe.expandedChapters.filter((key) => typeof key === "string")
+        : null,
+      leftCollapsed: safe.leftCollapsed === true,
+    };
+  }
+
+  function saveSettings() {
+    writeJSON(STORAGE.settings, {
+      language: state.language,
+      currentSheetId: state.activeSheetId,
+      currentQuestionId: state.activeQuestionId,
+      expandedChapters: Array.from(state.expanded),
+      leftCollapsed: state.leftCollapsed,
+    });
+  }
+
+  // ── Hierarchy & sheet-scoped queries ───────────────────────────────────
+
+  function buildHierarchy(sheets) {
+    const subjectMap = new Map();
+    for (const sheet of sheets) {
+      if (!subjectMap.has(sheet.subject)) {
+        subjectMap.set(sheet.subject, { name: sheet.subject, chapters: new Map() });
+      }
+      const subject = subjectMap.get(sheet.subject);
+      if (!subject.chapters.has(sheet.chapterId)) {
+        subject.chapters.set(sheet.chapterId, {
+          id: sheet.chapterId,
+          name: sheet.chapterName,
+          key: `${sheet.subject}::${sheet.chapterId}`,
+          sheets: [],
+        });
+      }
+      subject.chapters.get(sheet.chapterId).sheets.push(sheet);
+    }
+    return Array.from(subjectMap.values()).map((subject) => ({
+      name: subject.name,
+      chapters: Array.from(subject.chapters.values()),
+    }));
+  }
+
+  function chapterKeyFor(subject, chapterId) {
+    return `${subject}::${chapterId}`;
+  }
+
+  function setSheets(sheets) {
+    state.sheets = sheets;
+    state.hierarchy = buildHierarchy(sheets);
+  }
+
+  function getSheet(sheetId) {
+    return state.sheets.find((sheet) => sheet.sheetId === sheetId) || null;
+  }
+
+  function getActiveSheet() {
+    return getSheet(state.activeSheetId);
+  }
+
+  function getActiveQuestion() {
+    const sheet = getActiveSheet();
+    if (!sheet) return null;
+    return sheet.questions.find((question) => question.id === state.activeQuestionId) || null;
+  }
+
+  function locateQuestion(questionId) {
+    const active = getActiveSheet();
+    if (active) {
+      const question = active.questions.find((item) => item.id === questionId);
+      if (question) return { sheet: active, question };
+    }
+    for (const sheet of state.sheets) {
+      const question = sheet.questions.find((item) => item.id === questionId);
+      if (question) return { sheet, question };
+    }
+    return null;
+  }
+
+  function computeStats(questions) {
+    let right = 0;
+    let wrong = 0;
+    let hard = 0;
+    let bookmarked = 0;
+    let timeSum = 0;
+    let timed = 0;
+
+    for (const question of questions) {
+      const record = state.progress[question.id];
+      if (record) {
+        if (record.status === "right") right += 1;
+        else if (record.status === "wrong") wrong += 1;
+        if (record.isHard) hard += 1;
+        if (record.isBookmarked) bookmarked += 1;
+        if (record.timeSpentSec > 0) {
+          timeSum += record.timeSpentSec;
+          timed += 1;
+        }
+      }
+    }
+
+    const total = questions.length;
+    const answered = right + wrong;
+    return {
+      total,
+      right,
+      wrong,
+      unsolved: total - answered,
+      answered,
+      hard,
+      bookmarked,
+      accuracy: answered ? Math.round((right / answered) * 100) : 0,
+      avgTime: timed ? Math.round(timeSum / timed) : 0,
+      completion: total ? Math.round((answered / total) * 100) : 0,
+    };
+  }
+
+  function getTopics(sheet) {
+    const topics = [];
+    const seen = new Set();
+    for (const question of sheet.questions) {
+      const topic = question.topic || "General";
+      if (!seen.has(topic)) {
+        seen.add(topic);
+        topics.push(topic);
+      }
+    }
+    return topics;
+  }
+
+  function getTopicQuestions(sheet) {
+    if (!sheet) return [];
+    if (state.topic === "All") return sheet.questions.slice();
+    return sheet.questions.filter((question) => (question.topic || "General") === state.topic);
+  }
+
+  function matchesStatus(question) {
+    const record = state.progress[question.id];
+    const status = record ? record.status : "unsolved";
+    switch (state.status) {
+      case "unsolved":
+        return status === "unsolved";
+      case "wrong":
+        return status === "wrong";
+      case "hard":
+        return Boolean(record && record.isHard);
+      case "bookmarked":
+        return Boolean(record && record.isBookmarked);
+      default:
+        return true;
+    }
+  }
+
+  function getFilteredQuestions() {
+    return getTopicQuestions(getActiveSheet()).filter(matchesStatus);
+  }
+
+  function getFilteredWithPinned() {
+    const sheet = getActiveSheet();
+    const list = getFilteredQuestions();
+    const current = getActiveQuestion();
+    if (!sheet || !current) return list;
+    if (list.some((question) => question.id === current.id)) return list;
+
+    const order = new Map(sheet.questions.map((question, index) => [question.id, index]));
+    return list.concat([current]).sort((a, b) => order.get(a.id) - order.get(b.id));
+  }
+
+  function getStatusCounts(sheet) {
+    const counts = { all: 0, unsolved: 0, wrong: 0, hard: 0, bookmarked: 0 };
+    for (const question of getTopicQuestions(sheet)) {
+      counts.all += 1;
+      const record = state.progress[question.id];
+      const status = record ? record.status : "unsolved";
+      if (status === "unsolved") counts.unsolved += 1;
+      else if (status === "wrong") counts.wrong += 1;
+      if (record && record.isHard) counts.hard += 1;
+      if (record && record.isBookmarked) counts.bookmarked += 1;
+    }
+    return counts;
+  }
+
+  function shortSheetName(name) {
+    const parts = String(name).split(" — ");
+    return parts[0] || String(name);
+  }
+
+  // ── Progress mutation & sync queue ─────────────────────────────────────
+
+  let queueCounter = 0;
+
+  function makeQueueRev() {
+    queueCounter += 1;
+    return `${Date.now().toString(36)}-${queueCounter.toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  }
+
+  function loadQueue() {
+    const raw = readJSON(STORAGE.queue, {});
+    const queue = Object.create(null);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return queue;
+    for (const [questionId, entry] of Object.entries(raw)) {
+      if (!entry || typeof entry !== "object" || typeof entry.updatedAt !== "string") continue;
+      queue[questionId] = Object.assign({}, entry, {
+        questionId,
+        _rev: typeof entry._rev === "string" ? entry._rev : makeQueueRev(),
+      });
+    }
+    return queue;
+  }
+
+  function queueCount() {
+    return Object.keys(state.sync.queue).length;
+  }
+
+  function saveProgress() {
+    writeJSON(STORAGE.progress, state.progress);
+  }
+
+  function saveQueue() {
+    writeJSON(STORAGE.queue, state.sync.queue);
+  }
+
+  function ensureProgress(questionId) {
+    if (!Object.prototype.hasOwnProperty.call(state.progress, questionId)) {
+      const location = locateQuestion(questionId);
+      state.progress[questionId] = {
+        sheetId: location ? location.sheet.sheetId : "",
+        chapterId: location ? location.sheet.chapterId : "",
+        status: "unsolved",
+        selectedOption: null,
+        isHard: false,
+        isBookmarked: false,
+        timeSpentSec: 0,
+        attempts: 0,
+        lastAttemptedAt: null,
+        updatedAt: nowIso(),
+      };
+    }
+    return state.progress[questionId];
+  }
+
+  function enqueueChange(questionId) {
+    const record = state.progress[questionId];
+    if (!record) return;
+    state.sync.queue[questionId] = Object.assign(changePayload(questionId, record), { _rev: makeQueueRev() });
+    saveQueue();
+  }
+
+  function noteQueueActivity() {
+    const pending = queueCount();
+    if (pending === 0) {
+      refreshSyncUI();
+      return;
+    }
+    if (state.sync.phase === "synced" || state.sync.phase === "pending" || (state.sync.phase === "local" && state.sync.available === null)) {
+      setSyncPhase("pending", pendingMeta(pending));
+    } else {
+      refreshSyncUI();
+    }
+  }
+
+  function updateProgress(questionId, patch, options = {}) {
+    const record = ensureProgress(questionId);
+    Object.assign(record, patch);
+    record.updatedAt = nowIso();
+    record.timeSpentSec = clampInt(record.timeSpentSec, 0, MAX_TIME_SEC, 0);
+    record.attempts = clampInt(record.attempts, 0, 1000000, 0);
+    if (record.status === "unsolved") record.selectedOption = null;
+    saveProgress();
+
+    // Timer ticks update localStorage every second, but only enter the cloud
+    // queue at a checkpoint (answer, tag, reset, leaving the question, tab hide).
+    // This keeps Cloud Sync quiet and avoids one request per tick.
+    if (options.queueChange !== false) {
+      enqueueChange(questionId);
+      noteQueueActivity();
+      scheduleAutoSync();
+    }
+    return record;
+  }
+
+  function queueCurrentTime() {
+    const question = getActiveQuestion();
+    if (!question) return;
+    const record = state.progress[question.id];
+    if (!record || record.status !== "unsolved" || record.timeSpentSec <= 0) return;
+    const queued = state.sync.queue[question.id];
+    if (queued && queued.updatedAt === record.updatedAt) return;
+    enqueueChange(question.id);
+    noteQueueActivity();
+    scheduleAutoSync();
+  }
+
+  // ── Cloud sync (batched, debounced, last-write-wins) ──────────────────
+
+  function pendingMeta(count) {
+    return `${count} ${count === 1 ? "change" : "changes"} queued`;
+  }
+
+  function syncedMeta(iso) {
+    const clock = formatClock(iso);
+    return clock ? `Synced ${clock}` : "Synced";
+  }
+
+  function refreshSyncUI() {
+    const pending = queueCount();
+    els.syncBtn.dataset.state = state.sync.phase;
+    els.syncMeta.textContent = state.sync.meta || "";
+
+    let title = "Sync progress with Cloudflare D1";
+    if (state.sync.available === false) title = "Cloud sync is not set up. Progress stays in this browser.";
+    else if (state.sync.lastError) title = state.sync.lastError;
+    if (pending > 0) title += ` · ${pendingMeta(pending)}`;
+    els.syncBtn.title = title;
+    els.syncBtn.setAttribute("aria-busy", state.sync.syncing || state.sheetsSync.syncing ? "true" : "false");
+  }
+
+  function setSyncPhase(phase, meta) {
+    state.sync.phase = phase;
+    state.sync.meta = meta || "";
+    refreshSyncUI();
+  }
+
+  function persistLastSync(iso) {
+    state.sync.lastSyncAt = iso;
+    writeString(STORAGE.lastSync, iso);
+  }
+
+  function markSyncUnavailable(message) {
+    state.sync.syncing = false;
+    state.sync.available = false;
+    state.sync.lastError = message;
+    clearTimeout(state.sync.autoTimer);
+    state.sync.autoTimer = null;
+    state.sync.retryDelay = 15000;
+    setSyncPhase("local", "Local only");
+  }
+
+  function finishSyncFailure(message, options) {
+    const manual = Boolean(options && options.manual);
+    const retry = Boolean(options && options.retry);
+    state.sync.syncing = false;
+    state.sync.lastError = message;
+
+    if (!navigator.onLine) {
+      clearTimeout(state.sync.autoTimer);
+      state.sync.autoTimer = null;
+      setSyncPhase("offline", "Offline · saved locally");
+      if (manual) showToast(message, 4500);
+      return;
+    }
+
+    if (retry && queueCount() > 0) {
+      setSyncPhase("error", "Sync failed · retrying");
+      scheduleRetry();
+    } else {
+      clearTimeout(state.sync.autoTimer);
+      state.sync.autoTimer = null;
+      setSyncPhase("error", "Cloud unreachable · try again");
+    }
+    if (manual) showToast(message, 4500);
+  }
+
+  function scheduleRetry() {
+    clearTimeout(state.sync.autoTimer);
+    const delay = state.sync.retryDelay;
+    state.sync.retryDelay = Math.min(state.sync.retryDelay * 2, 300000);
+    state.sync.autoTimer = window.setTimeout(() => {
+      state.sync.autoTimer = null;
+      if (!navigator.onLine) {
+        setSyncPhase("offline", "Offline · saved locally");
+        return;
+      }
+      if (queueCount() === 0) return;
+      syncNow({ pull: false, reason: "retry" });
+    }, delay);
+  }
+
+  function scheduleAutoSync(delay = AUTO_SYNC_DELAY) {
+    const pending = queueCount();
+    if (pending === 0) return;
+
+    if (!navigator.onLine) {
+      clearTimeout(state.sync.autoTimer);
+      state.sync.autoTimer = null;
+      if (state.sync.phase !== "offline") setSyncPhase("offline", "Offline · saved locally");
+      return;
+    }
+    if (state.sync.available === false) {
+      refreshSyncUI();
+      return;
+    }
+    if (state.sync.syncing) {
+      refreshSyncUI();
+      return;
+    }
+
+    // Keep the first timer in a burst. One batch goes out 12 seconds after the
+    // first change; timer ticks during that window join the same batch.
+    if (state.sync.autoTimer !== null) {
+      refreshSyncUI();
+      return;
+    }
+
+    if (state.sync.phase === "error" || state.sync.phase === "offline") {
+      const retryDelay = state.sync.retryDelay;
+      state.sync.retryDelay = Math.min(state.sync.retryDelay * 2, 300000);
+      state.sync.autoTimer = window.setTimeout(() => {
+        state.sync.autoTimer = null;
+        if (!navigator.onLine) {
+          setSyncPhase("offline", "Offline · saved locally");
+          return;
+        }
+        syncNow({ pull: false, reason: "retry" });
+      }, retryDelay);
+      refreshSyncUI();
+      return;
+    }
+
+    state.sync.autoTimer = window.setTimeout(() => {
+      state.sync.autoTimer = null;
+      syncNow({ pull: false, reason: "auto" });
+    }, delay);
+    refreshSyncUI();
+  }
+
+  async function readJsonSafe(response) {
+    try {
+      return await response.json();
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function isUnavailableResponse(status, data) {
+    if (status === 404 || status === 405 || status === 503) return true;
+    return Boolean(data && (data.error === "db_not_configured" || data.error === "db_not_migrated"));
+  }
+
+  function removeSentChanges(batch) {
+    for (const sent of batch) {
+      const current = state.sync.queue[sent.questionId];
+      if (current && current._rev === sent._rev) delete state.sync.queue[sent.questionId];
+    }
+    saveQueue();
+  }
+
+  function mergeRemoteChanges(remoteChanges) {
+    let changed = false;
+    let queueChanged = false;
+
+    for (const raw of remoteChanges) {
+      if (!raw || typeof raw !== "object" || typeof raw.questionId !== "string") continue;
+      const questionId = raw.questionId;
+      const remote = normalizeProgressRecord(raw);
+      if (!remote) continue;
+      const local = state.progress[questionId];
+      const localTime = local ? Date.parse(local.updatedAt) || 0 : -Infinity;
+      const remoteTime = Date.parse(remote.updatedAt) || 0;
+      const remoteWins = !local || remoteTime > localTime;
+      const remoteTies = Boolean(local) && remoteTime === localTime;
+
+      if (remoteWins) {
+        state.progress[questionId] = remote;
+        changed = true;
+      }
+      if (state.sync.queue[questionId] && (remoteWins || remoteTies)) {
+        delete state.sync.queue[questionId];
+        queueChanged = true;
+      } else if (local && localTime > remoteTime && !state.sync.queue[questionId]) {
+        state.sync.queue[questionId] = Object.assign(changePayload(questionId, local), { _rev: makeQueueRev() });
+        queueChanged = true;
+      }
+    }
+
+    if (changed) saveProgress();
+    if (queueChanged) saveQueue();
+    return { changed, queueChanged };
+  }
+
+  async function syncNow(options = {}) {
+    let pull = options.pull === true;
+    const reason = options.reason || "manual";
+    const keepalive = options.keepalive === true;
+    const manual = reason === "manual";
+
+    if (state.sync.syncing) {
+      if (manual) showToast("Sync is already running.");
+      return;
+    }
+    if (!navigator.onLine) {
+      clearTimeout(state.sync.autoTimer);
+      state.sync.autoTimer = null;
+      setSyncPhase("offline", "Offline · saved locally");
+      if (manual) showToast("You are offline. Progress is saved on this device.");
+      return;
+    }
+    if (!pull && queueCount() === 0) {
+      if (!manual) return;
+      pull = true;
+    }
+
+    if (state.sync.autoTimer !== null) {
+      clearTimeout(state.sync.autoTimer);
+      state.sync.autoTimer = null;
+    }
+    state.sync.syncing = true;
+    setSyncPhase("syncing", "Syncing…");
+
+    try {
+      if (pull) {
+        let response;
+        try {
+          response = await fetch(`/api/sync?clientId=${encodeURIComponent(state.sync.clientId)}`, {
+            method: "GET",
+            headers: { Accept: "application/json" },
+            cache: "no-store",
+            keepalive,
+          });
+        } catch (error) {
+          finishSyncFailure("Could not reach cloud sync. Progress is safe on this device.", { manual, retry: queueCount() > 0 });
+          return;
+        }
+
+        const data = await readJsonSafe(response);
+        if (!response.ok) {
+          if (isUnavailableResponse(response.status, data)) {
+            markSyncUnavailable((data && data.message) || "Cloud sync is not set up. Progress stays in this browser.");
+            if (manual) showToast("Cloud sync is not set up yet. Progress is saved in this browser.", 4600);
+            return;
+          }
+          finishSyncFailure("Cloud sync is unavailable right now.", { manual, retry: queueCount() > 0 });
+          return;
+        }
+
+        const remoteChanges = data && Array.isArray(data.changes) ? data.changes : [];
+        const merged = mergeRemoteChanges(remoteChanges);
+        state.sync.available = true;
+        state.sync.lastError = "";
+        state.sync.retryDelay = 15000;
+        persistLastSync(cleanIso(data && data.serverTime) || nowIso());
+        if (merged.changed) renderAll();
+      }
+
+      let sentTotal = 0;
+      const limit = keepalive ? 50 : SYNC_BATCH_SIZE;
+      let rounds = 0;
+      while (queueCount() > 0 && rounds < 100) {
+        rounds += 1;
+        const batch = Object.values(state.sync.queue).slice(0, limit).map((entry) => Object.assign({}, entry));
+        if (batch.length === 0) break;
+
+        let response;
+        try {
+          response = await fetch("/api/sync", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify({ clientId: state.sync.clientId, changes: batch }),
+            keepalive,
+          });
+        } catch (error) {
+          finishSyncFailure("Could not reach cloud sync. Progress is safe on this device.", { manual, retry: true });
+          return;
+        }
+
+        const data = await readJsonSafe(response);
+        if (!response.ok) {
+          if (isUnavailableResponse(response.status, data)) {
+            markSyncUnavailable((data && data.message) || "Cloud sync is not set up. Progress stays in this browser.");
+            if (manual) showToast("Cloud sync is not set up yet. Progress is saved in this browser.", 4600);
+            return;
+          }
+          finishSyncFailure("Cloud sync could not save right now. Your changes are queued.", { manual, retry: true });
+          return;
+        }
+
+        removeSentChanges(batch);
+        sentTotal += batch.length;
+        state.sync.available = true;
+        state.sync.lastError = "";
+        state.sync.retryDelay = 15000;
+        persistLastSync(cleanIso(data && data.serverTime) || nowIso());
+      }
+
+      state.sync.syncing = false;
+      const pending = queueCount();
+      if (pending > 0) {
+        setSyncPhase("pending", pendingMeta(pending));
+        scheduleAutoSync(800);
+      } else {
+        setSyncPhase("synced", syncedMeta(state.sync.lastSyncAt));
+      }
+
+      if (manual) {
+        const message = sentTotal > 0
+          ? `Progress synced. ${sentTotal} ${sentTotal === 1 ? "change" : "changes"} saved to cloud.`
+          : "Progress is up to date.";
+        showToast(message);
+      }
+    } catch (error) {
+      finishSyncFailure("Cloud sync hit an unexpected error. Progress is saved on this device.", { manual, retry: queueCount() > 0 });
+    }
+  }
+
+  function handleOnline() {
+    state.sync.retryDelay = 15000;
+    state.sheetsSync.retryDelay = 15000;
+    if (pendingSheetCount() > 0 || state.sheetsSync.available === false) {
+      syncSheetsFromCloud({ pull: true, reason: "online" });
+    }
+    if (state.sync.available === false) {
+      refreshSyncUI();
+      return;
+    }
+    if (queueCount() > 0 || state.sync.phase === "offline" || state.sync.phase === "error") {
+      syncNow({ pull: true, reason: "online" });
+    }
+  }
+
+  function handleOffline() {
+    clearTimeout(state.sync.autoTimer);
+    state.sync.autoTimer = null;
+    if (state.sheetsSync.retryTimer !== null) {
+      clearTimeout(state.sheetsSync.retryTimer);
+      state.sheetsSync.retryTimer = null;
+    }
+    if (!state.sync.syncing) setSyncPhase("offline", "Offline · saved locally");
+  }
+
+  // ── Toast & theme ──────────────────────────────────────────────────────
+
+  let toastTimer = null;
+  function showToast(message, duration = 3600) {
+    clearTimeout(toastTimer);
+    els.toast.textContent = message;
+    els.toast.classList.add("is-visible");
+    toastTimer = window.setTimeout(() => {
+      els.toast.classList.remove("is-visible");
+    }, duration);
+  }
+
+  function applyTheme(theme) {
+    const next = theme === "light" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    els.themeColorMeta.setAttribute("content", next === "light" ? "#F5F3EE" : "#121417");
+    const label = next === "light" ? "Switch to dark mode" : "Switch to light mode";
+    els.themeToggle.setAttribute("aria-label", label);
+    els.themeToggle.title = label;
+    writeString(STORAGE.theme, next);
+  }
+
+  function toggleTheme() {
+    applyTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
+  }
+
+  // ── Navigation & practice actions ──────────────────────────────────────
+
+  function setActiveQuestion(questionId, options = {}) {
+    const scrollTop = options.scrollTop !== false;
+    if (state.activeQuestionId === questionId) {
+      if (scrollTop) els.arenaScroll.scrollTop = 0;
+      return;
+    }
+    queueCurrentTime();
+    state.activeQuestionId = questionId;
+    state.noteOpen = false;
+    saveSettings();
+    renderAll({ scrollTop });
+  }
+
+  function findNextIndex(filtered, direction, currentId) {
+    const sheet = getActiveSheet();
+    if (!sheet || filtered.length === 0) return -1;
+    const order = new Map(sheet.questions.map((question, index) => [question.id, index]));
+    const currentIndex = filtered.findIndex((question) => question.id === currentId);
+    if (currentIndex !== -1) return (currentIndex + direction + filtered.length) % filtered.length;
+
+    const currentOrder = order.has(currentId) ? order.get(currentId) : -1;
+    if (direction > 0) {
+      const next = filtered.find((question) => order.get(question.id) > currentOrder);
+      return next ? filtered.indexOf(next) : 0;
+    }
+    const reversed = filtered.slice().reverse();
+    const previous = reversed.find((question) => order.get(question.id) < currentOrder);
+    return previous ? filtered.indexOf(previous) : filtered.length - 1;
+  }
+
+  function navigate(direction) {
+    const filtered = getFilteredQuestions();
+    if (filtered.length === 0) return;
+    const current = getActiveQuestion();
+    if (filtered.length === 1 && current && filtered[0].id === current.id) return;
+    const nextIndex = findNextIndex(filtered, direction, state.activeQuestionId);
+    if (nextIndex < 0) return;
+    setActiveQuestion(filtered[nextIndex].id, { scrollTop: true });
+  }
+
+  function switchSheet(sheetId) {
+    const sheet = getSheet(sheetId);
+    if (!sheet) return;
+    const changed = sheetId !== state.activeSheetId;
+    if (changed) queueCurrentTime();
+    state.activeSheetId = sheetId;
+    if (changed) {
+      state.topic = "All";
+      state.status = "all";
+      state.noteOpen = false;
+      state.activeQuestionId = sheet.questions.length ? sheet.questions[0].id : null;
+    } else if (!sheet.questions.some((question) => question.id === state.activeQuestionId)) {
+      state.activeQuestionId = sheet.questions.length ? sheet.questions[0].id : null;
+    }
+    const key = chapterKeyFor(sheet.subject, sheet.chapterId);
+    if (!state.expanded.has(key)) state.expanded.add(key);
+    saveSettings();
+    renderAll({ scrollTop: true });
+    closeDrawers({ restoreFocus: false });
+  }
+
+  function setTopic(topic) {
+    const sheet = getActiveSheet();
+    if (!sheet) return;
+    if (topic !== "All" && !getTopics(sheet).includes(topic)) return;
+    state.topic = topic;
+    const filtered = getFilteredQuestions();
+    const currentStillVisible = filtered.some((question) => question.id === state.activeQuestionId);
+    if (!currentStillVisible) {
+      queueCurrentTime();
+      state.activeQuestionId = filtered.length ? filtered[0].id : null;
+      state.noteOpen = false;
+    }
+    saveSettings();
+    renderAll({ scrollTop: !currentStillVisible });
+  }
+
+  function setStatus(status) {
+    if (!STATUS_TABS.some((tab) => tab.key === status)) return;
+    state.status = status;
+    const filtered = getFilteredQuestions();
+    const currentStillVisible = filtered.some((question) => question.id === state.activeQuestionId);
+    if (!currentStillVisible) {
+      queueCurrentTime();
+      state.activeQuestionId = filtered.length ? filtered[0].id : null;
+      state.noteOpen = false;
+    }
+    saveSettings();
+    renderAll({ scrollTop: !currentStillVisible });
+  }
+
+  function clearFilters() {
+    const sheet = getActiveSheet();
+    if (!sheet) return;
+    state.topic = "All";
+    state.status = "all";
+    const stillThere = sheet.questions.some((question) => question.id === state.activeQuestionId);
+    if (!stillThere) {
+      queueCurrentTime();
+      state.activeQuestionId = sheet.questions.length ? sheet.questions[0].id : null;
+      state.noteOpen = false;
+    }
+    saveSettings();
+    renderAll({ scrollTop: true });
+  }
+
+  function goToQuestion(questionId) {
+    const sheet = getActiveSheet();
+    if (!sheet || !sheet.questions.some((question) => question.id === questionId)) return;
+    if (mobileQuery.matches) closeDrawers({ restoreFocus: false });
+    if (questionId === state.activeQuestionId) return;
+    setActiveQuestion(questionId, { scrollTop: true });
+  }
+
+  function currentQuestionAnswered() {
+    const question = getActiveQuestion();
+    if (!question) return false;
+    const record = state.progress[question.id];
+    return Boolean(record && (record.status === "right" || record.status === "wrong"));
+  }
+
+  function reconcileAfterFilterSensitiveEdit(questionId) {
+    const filtered = getFilteredQuestions();
+    if (filtered.some((question) => question.id === questionId)) return false;
+    const sheet = getActiveSheet();
+    if (!sheet) return false;
+    const order = new Map(sheet.questions.map((question, index) => [question.id, index]));
+    const currentOrder = order.has(questionId) ? order.get(questionId) : -1;
+    const next = filtered.find((question) => order.get(question.id) > currentOrder) || filtered[0] || null;
+    state.activeQuestionId = next ? next.id : null;
+    state.noteOpen = false;
+    saveSettings();
+    renderAll({ scrollTop: true });
+    return true;
+  }
+
+  function toggleHard() {
+    const question = getActiveQuestion();
+    if (!question) return;
+    const record = ensureProgress(question.id);
+    const nextHard = !record.isHard;
+    updateProgress(question.id, { isHard: nextHard });
+    if (!reconcileAfterFilterSensitiveEdit(question.id)) renderAll();
+    announce(nextHard ? `Question ${question.qNo} marked as hard.` : `Hard tag removed from question ${question.qNo}.`);
+  }
+
+  function toggleBookmark() {
+    const question = getActiveQuestion();
+    if (!question) return;
+    const record = ensureProgress(question.id);
+    const nextBookmarked = !record.isBookmarked;
+    updateProgress(question.id, { isBookmarked: nextBookmarked });
+    if (!reconcileAfterFilterSensitiveEdit(question.id)) renderAll();
+    announce(nextBookmarked ? `Question ${question.qNo} bookmarked.` : `Bookmark removed from question ${question.qNo}.`);
+  }
+
+  function toggleLanguage(forcedLanguage) {
+    const question = getActiveQuestion();
+    const next = forcedLanguage === "en" || forcedLanguage === "hi"
+      ? forcedLanguage
+      : state.language === "en" ? "hi" : "en";
+    if (next === state.language) return;
+    state.language = next;
+    saveSettings();
+    if (next === "hi" && question && !(question.hi && question.hi.trim())) {
+      showToast("Hindi text is not available for this question.");
+    }
+    renderAll();
+  }
+
+  function toggleNote(force) {
+    const question = getActiveQuestion();
+    if (!question) return;
+    state.noteOpen = typeof force === "boolean" ? force : !state.noteOpen;
+    renderAll();
+  }
+
+  function selectOption(index) {
+    const question = getActiveQuestion();
+    if (!question || !Number.isInteger(index) || index < 0 || index > 3) return;
+    const existing = state.progress[question.id];
+    if (existing && (existing.status === "right" || existing.status === "wrong")) return;
+
+    const record = ensureProgress(question.id);
+    const isRight = index === question.answer;
+    updateProgress(question.id, {
+      status: isRight ? "right" : "wrong",
+      selectedOption: index,
+      attempts: record.attempts + 1,
+      lastAttemptedAt: nowIso(),
+    });
+    state.noteOpen = true;
+    renderAll();
+    announce(isRight
+      ? `Correct. Option ${OPTION_KEYS[index]} is the answer.`
+      : `Incorrect. You chose option ${OPTION_KEYS[index]}. The correct answer is option ${OPTION_KEYS[question.answer]}.`);
+  }
+
+  function selectIfUnanswered(index) {
+    if (currentQuestionAnswered()) return;
+    selectOption(index);
+  }
+
+  function resetCurrent() {
+    const question = getActiveQuestion();
+    if (!question) return;
+    ensureProgress(question.id);
+    updateProgress(question.id, { status: "unsolved", selectedOption: null, timeSpentSec: 0 });
+    state.noteOpen = false;
+    if (!reconcileAfterFilterSensitiveEdit(question.id)) renderAll();
+    announce(`Question ${question.qNo} reset. The timer starts again.`);
+  }
+
+  // ── Stopwatch ──────────────────────────────────────────────────────────
+
+  function timerShouldRun() {
+    if (document.hidden) return false;
+    if (document.querySelector("dialog[open]")) return false;
+    if (mobileQuery.matches && state.drawer) return false;
+    if (!getActiveQuestion()) return false;
+    return !currentQuestionAnswered();
+  }
+
+  function onTick() {
+    if (!timerShouldRun()) return;
+    const question = getActiveQuestion();
+    if (!question) return;
+    const record = state.progress[question.id];
+    if (record && (record.status === "right" || record.status === "wrong")) return;
+
+    const nextSeconds = (record ? record.timeSpentSec : 0) + 1;
+    updateProgress(question.id, { timeSpentSec: nextSeconds }, { queueChange: false });
+
+    const display = els.arenaInner.querySelector("[data-timer-display]");
+    if (display) {
+      display.textContent = formatTime(nextSeconds);
+      const timer = display.closest(".timer");
+      if (timer) timer.setAttribute("aria-label", `Time on this question: ${formatTime(nextSeconds)}`);
+    }
+  }
+
+  // ── Cloud sheet library (D1-backed, shared across browsers) ────────────
+
+  function loadPendingSheetIds() {
+    const raw = readJSON(STORAGE.sheetsPending, []);
+    const ids = new Set();
+    if (Array.isArray(raw)) {
+      for (const id of raw) {
+        if (typeof id === "string" && id) ids.add(id);
+      }
+    }
+    return ids;
+  }
+
+  function savePendingSheetIds(ids) {
+    writeJSON(STORAGE.sheetsPending, Array.from(ids));
+  }
+
+  function markSheetPending(sheetId) {
+    const ids = loadPendingSheetIds();
+    ids.add(sheetId);
+    savePendingSheetIds(ids);
+  }
+
+  function pendingSheetCount() {
+    return loadPendingSheetIds().size;
+  }
+
+  function ensureValidSelection() {
+    let changed = false;
+    const sheet = getActiveSheet();
+
+    if (!sheet && state.sheets.length > 0) {
+      const first = state.sheets[0];
+      state.activeSheetId = first.sheetId;
+      state.activeQuestionId = first.questions.length ? first.questions[0].id : null;
+      state.topic = "All";
+      state.status = "all";
+      state.noteOpen = false;
+      state.expanded.add(chapterKeyFor(first.subject, first.chapterId));
+      return true;
+    }
+
+    if (!sheet) {
+      if (state.activeSheetId !== null || state.activeQuestionId !== null) {
+        state.activeSheetId = null;
+        state.activeQuestionId = null;
+        changed = true;
+      }
+      if (state.topic !== "All" || state.status !== "all") {
+        state.topic = "All";
+        state.status = "all";
+        changed = true;
+      }
+      if (state.noteOpen) {
+        state.noteOpen = false;
+        changed = true;
+      }
+      return changed;
+    }
+
+    if (!state.activeQuestionId || !sheet.questions.some((question) => question.id === state.activeQuestionId)) {
+      state.activeQuestionId = sheet.questions.length ? sheet.questions[0].id : null;
+      state.noteOpen = false;
+      changed = true;
+    }
+    if (state.topic !== "All" && !getTopics(sheet).includes(state.topic)) {
+      state.topic = "All";
+      state.status = "all";
+      changed = true;
+    }
+    return changed;
+  }
+
+  function applyCustomSheets(nextCustom) {
+    const changed = JSON.stringify(nextCustom) !== JSON.stringify(state.customSheets);
+    state.customSheets = nextCustom;
+    if (changed) writeJSON(STORAGE.customSheets, nextCustom);
+    setSheets(mergeSheets(getBaseSheets(), nextCustom));
+    const selectionChanged = ensureValidSelection();
+    if (changed || selectionChanged) {
+      saveSettings();
+      renderAll({ scrollTop: selectionChanged });
+    }
+    return changed || selectionChanged;
+  }
+
+  function scheduleSheetRetry() {
+    if (state.sheetsSync.retryTimer !== null) return;
+    if (!navigator.onLine || state.sheetsSync.available === false) return;
+    const delay = state.sheetsSync.retryDelay;
+    state.sheetsSync.retryDelay = Math.min(state.sheetsSync.retryDelay * 2, 300000);
+    state.sheetsSync.retryTimer = window.setTimeout(() => {
+      state.sheetsSync.retryTimer = null;
+      if (!navigator.onLine || pendingSheetCount() === 0) return;
+      syncSheetsFromCloud({ pull: false, reason: "retry" });
+    }, delay);
+  }
+
+  async function doSheetSync(options = {}) {
+    const pull = options.pull === true;
+    if (!navigator.onLine) {
+      if (state.sheetsSync.retryTimer !== null) {
+        clearTimeout(state.sheetsSync.retryTimer);
+        state.sheetsSync.retryTimer = null;
+      }
+      return {
+        ok: false,
+        offline: true,
+        pulled: false,
+        pushed: 0,
+        pending: pendingSheetCount(),
+        unavailable: false,
+        retryable: true,
+        message: "You are offline.",
+      };
+    }
+
+    state.sheetsSync.syncing = true;
+    if (state.sheetsSync.retryTimer !== null) {
+      clearTimeout(state.sheetsSync.retryTimer);
+      state.sheetsSync.retryTimer = null;
+    }
+
+    let pulled = false;
+    let pushed = 0;
+    let unavailable = false;
+    let retryable = true;
+    let errorMsg = "";
+
+    try {
+      if (pull) {
+        let response = null;
+        try {
+          response = await fetch("/api/sheets", {
+            method: "GET",
+            headers: { Accept: "application/json" },
+            cache: "no-store",
+          });
+        } catch (error) {
+          errorMsg = "Could not reach cloud sheet storage.";
+        }
+
+        if (!errorMsg) {
+          const data = await readJsonSafe(response);
+          if (!response.ok) {
+            if (isUnavailableResponse(response.status, data)) {
+              unavailable = true;
+              retryable = false;
+              state.sheetsSync.available = false;
+              errorMsg = (data && data.message) || "Cloud sheet storage is not set up.";
+            } else {
+              errorMsg = "Cloud sheet storage is unavailable right now.";
+            }
+          } else {
+            const remoteSheets = [];
+            for (const raw of data && Array.isArray(data.sheets) ? data.sheets : []) {
+              try {
+                remoteSheets.push(normalizeSheet(raw));
+              } catch (error) {
+                console.warn("Skipped an invalid cloud sheet:", error.message);
+              }
+            }
+
+            const pending = loadPendingSheetIds();
+            const localById = new Map(state.customSheets.map((sheet) => [sheet.sheetId, sheet]));
+            const remoteIds = new Set();
+            const next = [];
+
+            for (const remoteSheet of remoteSheets) {
+              remoteIds.add(remoteSheet.sheetId);
+              if (pending.has(remoteSheet.sheetId) && localById.has(remoteSheet.sheetId)) {
+                // A local import or replacement has not reached the server yet.
+                next.push(localById.get(remoteSheet.sheetId));
+              } else {
+                next.push(remoteSheet);
+                if (pending.has(remoteSheet.sheetId)) pending.delete(remoteSheet.sheetId);
+              }
+            }
+            for (const localSheet of state.customSheets) {
+              if (remoteIds.has(localSheet.sheetId)) continue;
+              next.push(localSheet);
+              pending.add(localSheet.sheetId);
+            }
+            savePendingSheetIds(pending);
+            applyCustomSheets(next);
+            pulled = true;
+            state.sheetsSync.available = true;
+          }
+        }
+      }
+
+      while (!errorMsg && pendingSheetCount() > 0) {
+        const pending = loadPendingSheetIds();
+        const sheetId = pending.values().next().value;
+        const sheet = state.customSheets.find((item) => item.sheetId === sheetId);
+        if (!sheet) {
+          pending.delete(sheetId);
+          savePendingSheetIds(pending);
+          continue;
+        }
+
+        let response = null;
+        try {
+          response = await fetch("/api/sheets", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify({ sheet }),
+          });
+        } catch (error) {
+          errorMsg = "Could not reach cloud sheet storage.";
+          break;
+        }
+
+        const data = await readJsonSafe(response);
+        if (!response.ok) {
+          if (isUnavailableResponse(response.status, data)) {
+            unavailable = true;
+            retryable = false;
+            state.sheetsSync.available = false;
+            errorMsg = (data && data.message) || "Cloud sheet storage is not set up.";
+          } else {
+            retryable = !(response.status === 400 || response.status === 409 || response.status === 413);
+            errorMsg = (data && data.message) || "Cloud sheet save failed.";
+          }
+          break;
+        }
+
+        const latest = loadPendingSheetIds();
+        latest.delete(sheetId);
+        savePendingSheetIds(latest);
+        state.sheetsSync.available = true;
+        pushed += 1;
+      }
+    } catch (error) {
+      console.error("Sheet sync error:", error);
+      errorMsg = "Cloud sheet storage hit an unexpected error.";
+    } finally {
+      state.sheetsSync.syncing = false;
+    }
+
+    const pendingLeft = pendingSheetCount();
+    const ok = !errorMsg;
+    if (ok) {
+      state.sheetsSync.lastError = "";
+    } else {
+      state.sheetsSync.lastError = errorMsg;
+    }
+
+    if (pendingLeft === 0) {
+      if (state.sheetsSync.retryTimer !== null) {
+        clearTimeout(state.sheetsSync.retryTimer);
+        state.sheetsSync.retryTimer = null;
+      }
+      state.sheetsSync.retryDelay = 15000;
+    } else if (!ok && retryable && !unavailable) {
+      scheduleSheetRetry();
+    }
+
+    return {
+      ok,
+      offline: false,
+      pulled,
+      pushed,
+      pending: pendingLeft,
+      unavailable,
+      retryable,
+      message: errorMsg,
+    };
+  }
+
+  let sheetSyncPromise = null;
+
+  function startSheetSync(options) {
+    const run = doSheetSync(options)
+      .catch((error) => {
+        console.error("Sheet sync error:", error);
+        return {
+          ok: false,
+          offline: false,
+          pulled: false,
+          pushed: 0,
+          pending: pendingSheetCount(),
+          unavailable: false,
+          retryable: true,
+          message: "Cloud sheet storage hit an unexpected error.",
+        };
+      })
+      .finally(() => {
+        if (sheetSyncPromise === run) sheetSyncPromise = null;
+      });
+    sheetSyncPromise = run;
+    return run;
+  }
+
+  function syncSheetsFromCloud(options = {}) {
+    if (sheetSyncPromise) {
+      return sheetSyncPromise.then((result) => {
+        if (options.pull === true || pendingSheetCount() > 0) {
+          return startSheetSync(Object.assign({}, options, { reason: options.reason || "followup" }));
+        }
+        return result;
+      });
+    }
+    return startSheetSync(options);
+  }
+
+  async function manualCloudSync() {
+    if (state.sync.syncing || state.sheetsSync.syncing || sheetSyncPromise) {
+      showToast("Sync is already running.");
+      return;
+    }
+
+    await syncNow({ pull: true, reason: "manual" });
+    const result = await syncSheetsFromCloud({ pull: true, reason: "manual" });
+    if (result.offline) return;
+
+    if (result.unavailable) {
+      showToast("Progress synced. Sheet cloud storage is not set up yet. Run schema.sql.", 5200);
+    } else if (!result.ok) {
+      showToast(`Progress synced, but sheets could not be saved to cloud. ${result.message || "They stay on this device."}`, 5600);
+    } else if (result.pushed > 0) {
+      const count = result.pushed;
+      showToast(`Cloud sync complete. ${count} ${count === 1 ? "sheet" : "sheets"} saved to cloud.`, 4200);
+    } else if (result.pending > 0) {
+      showToast("Cloud sync incomplete. Imported sheets are still pending.", 4600);
+    }
+  }
+
+  // ── Import sheet JSON / export progress JSON ───────────────────────────
+
+  function handleImportClick() {
+    els.importFile.value = "";
+    els.importFile.click();
+  }
+
+  async function onImportFileSelected(event) {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = "";
+    if (!file) return;
+
+    if (file.size > MAX_IMPORT_BYTES) {
+      showToast("That file is larger than 2 MB. Import a smaller Sheet JSON.", 4600);
+      return;
+    }
+
+    let text;
+    try {
+      text = await file.text();
+    } catch (error) {
+      showToast("Could not read that file. Try again.", 4600);
+      return;
+    }
+
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch (error) {
+      showToast("Import failed: the file is not valid JSON.", 4600);
+      return;
+    }
+
+    try {
+      if (Array.isArray(parsed)) throw new Error("Sheet JSON must be a single sheet object, not a list.");
+      const imported = validateImport(parsed, mergeSheets(getBaseSheets(), state.customSheets));
+      const existing = getSheet(imported.sheetId);
+      const nextCustom = state.customSheets.filter((sheet) => sheet.sheetId !== imported.sheetId).concat([imported]);
+      if (!writeJSON(STORAGE.customSheets, nextCustom)) {
+        throw new Error("Could not save the sheet in this browser. Storage may be full.");
+      }
+
+      state.customSheets = nextCustom;
+      setSheets(mergeSheets(getBaseSheets(), state.customSheets));
+      state.expanded.add(chapterKeyFor(imported.subject, imported.chapterId));
+      state.activeSheetId = imported.sheetId;
+      state.activeQuestionId = imported.questions[0].id;
+      state.topic = "All";
+      state.status = "all";
+      state.noteOpen = false;
+      saveSettings();
+      renderAll({ scrollTop: true });
+      closeDrawers({ restoreFocus: false });
+
+      const baseMessage = existing
+        ? `Replaced “${imported.sheetName}” with ${imported.questions.length} questions.`
+        : `Imported “${imported.sheetName}” with ${imported.questions.length} questions.`;
+      markSheetPending(imported.sheetId);
+      showToast(`${baseMessage} Saving to cloud…`, 2600);
+      announce(baseMessage);
+
+      const cloudResult = await syncSheetsFromCloud({ pull: false, reason: "import" });
+      const stillPending = loadPendingSheetIds().has(imported.sheetId);
+      let message = baseMessage;
+      if (!stillPending) {
+        message += " Saved to cloud.";
+      } else if (cloudResult.offline) {
+        message += " Saved in this browser; it will upload when you are online.";
+      } else if (cloudResult.unavailable) {
+        message += " Saved in this browser; cloud sheet storage is not set up yet.";
+      } else if (!cloudResult.retryable && cloudResult.message) {
+        message += ` Saved in this browser; cloud save failed: ${cloudResult.message}`;
+      } else {
+        message += " Saved in this browser; cloud save is pending.";
+      }
+      showToast(message, stillPending ? 6200 : 4400);
+      announce(message);
+    } catch (error) {
+      showToast(`Import failed: ${error.message || "Invalid sheet JSON."}`, 5200);
+    }
+  }
+
+  function exportProgress() {
+    try {
+      const blob = new Blob([`${JSON.stringify(state.progress, null, 2)}\n`], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      const stamp = new Date().toISOString().slice(0, 10);
+      anchor.href = url;
+      anchor.download = `ssc-maths-progress-${stamp}.json`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast("Progress exported as JSON.");
+    } catch (error) {
+      showToast("Could not export progress in this browser.", 4600);
+    }
+  }
+
+  // ── Rendering: left sidebar ────────────────────────────────────────────
+
+  function renderSidebar() {
+    const activeId = state.activeSheetId;
+    if (state.hierarchy.length === 0) {
+      els.chapterList.innerHTML = '<p class="side-empty">No sheets found. Import a Sheet JSON file below.</p>';
+    } else {
+      const html = [];
+      let chapterIndex = 0;
+      for (const subject of state.hierarchy) {
+        html.push('<div class="subject-block">');
+        html.push(`<div class="subject-label">${esc(subject.name)}</div>`);
+        for (const chapter of subject.chapters) {
+          const panelId = `chapter-panel-${chapterIndex}`;
+          const expanded = state.expanded.has(chapter.key);
+          html.push(`<button type="button" class="chapter-toggle" data-chapter-toggle="${esc(chapter.key)}" aria-expanded="${expanded}" aria-controls="${panelId}">`);
+          html.push('<svg class="chapter-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>');
+          html.push(`<span class="chapter-name">${esc(chapter.name)}</span>`);
+          html.push(`<span class="chapter-count" title="${chapter.sheets.length} ${chapter.sheets.length === 1 ? "sheet" : "sheets"}">${chapter.sheets.length}</span>`);
+          html.push('</button>');
+          html.push(`<div class="sheet-list" id="${panelId}"${expanded ? "" : " hidden"}>`);
+          for (const sheet of chapter.sheets) {
+            const stats = computeStats(sheet.questions);
+            const active = sheet.sheetId === activeId;
+            const complete = stats.total > 0 && stats.answered === stats.total;
+            html.push(`<button type="button" class="sheet-item${active ? " is-active" : ""}" data-sheet-id="${esc(sheet.sheetId)}"${active ? ' aria-current="true"' : ""} title="${esc(sheet.sheetName)}">`);
+            html.push(`<span class="sheet-name">${esc(sheet.sheetName)}</span>`);
+            html.push(`<span class="sheet-badge${complete ? " is-complete" : ""}" title="${stats.answered} of ${stats.total} answered">${stats.answered}/${stats.total}</span>`);
+            html.push('</button>');
+          }
+          html.push('</div>');
+          chapterIndex += 1;
+        }
+        html.push('</div>');
+      }
+      els.chapterList.innerHTML = html.join("");
+    }
+    renderTopicPills();
+    renderStatusTabs();
+  }
+
+  function renderTopicPills() {
+    const sheet = getActiveSheet();
+    if (!sheet) {
+      els.topicPills.innerHTML = "";
+      return;
+    }
+    const topics = ["All"].concat(getTopics(sheet));
+    if (!topics.includes(state.topic)) {
+      state.topic = "All";
+      state.status = "all";
+    }
+    els.topicPills.innerHTML = topics.map((topic) => {
+      const active = topic === state.topic;
+      return `<button type="button" class="topic-pill${active ? " is-active" : ""}" data-topic="${esc(topic)}" aria-pressed="${active}">${esc(topic)}</button>`;
+    }).join("");
+  }
+
+  function renderStatusTabs() {
+    const sheet = getActiveSheet();
+    const counts = getStatusCounts(sheet);
+    els.statusTabs.innerHTML = STATUS_TABS.map((tab) => {
+      const active = tab.key === state.status;
+      return `<button type="button" class="status-tab${active ? " is-active" : ""}" role="tab" aria-selected="${active}" data-status="${tab.key}" title="${tab.label}: ${counts[tab.key]}">` +
+        `<span class="status-name"><span class="status-dot status-dot--${tab.dot}" aria-hidden="true"></span>${tab.label}</span>` +
+        `<span class="status-count">${counts[tab.key]}</span>` +
+        "</button>";
+    }).join("");
+  }
+
+  // ── Rendering: breadcrumb, mobile bar, progress ────────────────────────
+
+  function renderBreadcrumb() {
+    const sheet = getActiveSheet();
+    if (!sheet) {
+      els.breadcrumb.innerHTML = "";
+      return;
+    }
+    const question = getActiveQuestion();
+    const separator = '<svg class="breadcrumb-sep" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+    const parts = [
+      `<span class="breadcrumb-seg" title="${esc(sheet.chapterName)}">${esc(sheet.chapterName)}</span>`,
+      separator,
+      `<span class="breadcrumb-seg" title="${esc(sheet.sheetName)}">${esc(sheet.sheetName)}</span>`,
+    ];
+    if (question) {
+      parts.push(separator, `<span class="breadcrumb-seg breadcrumb-seg--current">Q${question.qNo}</span>`);
+    }
+    els.breadcrumb.innerHTML = parts.join("");
+  }
+
+  function renderMobileBar() {
+    const sheet = getActiveSheet();
+    if (!sheet) {
+      els.mobileChapter.textContent = "SSC Maths";
+      els.mobileSheet.textContent = "Sheet Practice";
+      els.mobileProgress.textContent = "0/0";
+      return;
+    }
+    const stats = computeStats(sheet.questions);
+    const question = getActiveQuestion();
+    const shortName = shortSheetName(sheet.sheetName);
+    els.mobileChapter.textContent = sheet.chapterName;
+    els.mobileSheet.textContent = question ? `${shortName} · Q${question.qNo} of ${sheet.questions.length}` : shortName;
+    els.mobileProgress.textContent = `${stats.answered}/${stats.total}`;
+  }
+
+  function renderTopProgress() {
+    const sheet = getActiveSheet();
+    const stats = sheet ? computeStats(sheet.questions) : null;
+    const value = stats ? stats.completion : 0;
+    els.topProgressFill.style.width = `${value}%`;
+    els.topProgress.setAttribute("aria-valuenow", String(value));
+    els.topProgress.setAttribute("aria-valuetext", stats ? `${stats.answered} of ${stats.total} answered` : "No sheet selected");
+  }
+
+  // ── Rendering: right sidebar ───────────────────────────────────────────
+
+  function renderProgressCard() {
+    const sheet = getActiveSheet();
+    if (!sheet) {
+      els.rightSheetName.textContent = "";
+      els.progressCard.innerHTML = "";
+      return;
+    }
+    els.rightSheetName.textContent = sheet.sheetName;
+    const stats = computeStats(sheet.questions);
+    els.progressCard.innerHTML = `
+      <div class="progress-top">
+        <div class="progress-big" role="img" aria-label="${stats.answered} of ${stats.total} answered">
+          <span class="progress-big-num">${stats.answered}</span>
+          <span class="progress-big-den">/ ${stats.total}</span>
+        </div>
+        <div class="progress-caption">
+          <span class="progress-caption-label">answered</span>
+          <span class="progress-caption-pct">${stats.completion}%</span>
+        </div>
+      </div>
+      <div class="accuracy-row">
+        <span class="accuracy-label">Accuracy</span>
+        <span class="accuracy-value">${stats.accuracy}%</span>
+      </div>
+      <div class="accuracy-bar" aria-hidden="true"><div class="accuracy-fill" style="width:${stats.accuracy}%"></div></div>
+      <div class="breakdown">
+        <div class="stat"><span class="stat-label">Right</span><span class="stat-value stat-value--right">${stats.right}</span></div>
+        <div class="stat"><span class="stat-label">Wrong</span><span class="stat-value stat-value--wrong">${stats.wrong}</span></div>
+        <div class="stat"><span class="stat-label">Hard</span><span class="stat-value stat-value--hard">${stats.hard}</span></div>
+        <div class="stat"><span class="stat-label">Avg Time/Q</span><span class="stat-value">${formatTime(stats.avgTime)}</span></div>
+      </div>`;
+  }
+
+  function renderPalette() {
+    const sheet = getActiveSheet();
+    if (!sheet) {
+      els.paletteGrid.innerHTML = "";
+      els.paletteMeta.textContent = "";
+      return;
+    }
+
+    const filteredActive = state.topic !== "All" || state.status !== "all";
+    const list = getFilteredWithPinned();
+    els.paletteMeta.textContent = filteredActive ? `${list.length} shown` : `${sheet.questions.length} questions`;
+
+    els.paletteGrid.innerHTML = list.map((question) => {
+      const record = state.progress[question.id];
+      const status = record ? record.status : "unsolved";
+      const isCurrent = question.id === state.activeQuestionId;
+      const classes = ["palette-cell", `is-${status}`];
+      if (record && record.isHard) classes.push("is-hard");
+      if (record && record.isBookmarked) classes.push("is-bookmarked");
+      if (isCurrent) classes.push("is-current");
+
+      const labels = [`Question ${question.qNo}`, status === "right" ? "Right" : status === "wrong" ? "Wrong" : "Unsolved"];
+      if (record && record.isHard) labels.push("Hard");
+      if (record && record.isBookmarked) labels.push("Bookmarked");
+      if (isCurrent) labels.push("Current");
+      return `<button type="button" class="${classes.join(" ")}" data-question-id="${esc(question.id)}"${isCurrent ? ' aria-current="true"' : ""} aria-label="${esc(labels.join(", "))}" title="${esc(labels.slice(0, -1).join(" · ") || labels[0])}">${question.qNo}</button>`;
+    }).join("");
+  }
+
+  function renderRight() {
+    renderProgressCard();
+    renderPalette();
+  }
+
+  // ── Rendering: question arena ──────────────────────────────────────────
+
+  function renderQuestion() {
+    const sheet = getActiveSheet();
+    const filterActive = state.topic !== "All" || state.status !== "all";
+
+    if (!sheet) {
+      els.arenaInner.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-kicker">Sheet Library</div>
+          <h1 class="empty-title">No sheets yet.</h1>
+          <p class="empty-text">Import a Sheet JSON file from the sidebar to start practising.</p>
+        </div>`;
+      return;
+    }
+
+    const question = getActiveQuestion();
+    if (!question) {
+      els.arenaInner.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-kicker">${filterActive ? "Filtered view" : "Sheet"}</div>
+          <h1 class="empty-title">${filterActive ? "No questions match." : "This sheet is empty."}</h1>
+          <p class="empty-text">${filterActive
+            ? "Nothing in this sheet matches the active sub-topic and status filters. Clear the filters to return to the full sheet."
+            : "Import another Sheet JSON file to add questions."}</p>
+          ${filterActive ? '<button type="button" class="nav-btn nav-btn--ghost" data-action="clear-filters">Clear filters</button>' : ""}
+        </div>`;
+      return;
+    }
+
+    const record = state.progress[question.id] || null;
+    const answered = Boolean(record && (record.status === "right" || record.status === "wrong"));
+    const isHard = Boolean(record && record.isHard);
+    const isBookmarked = Boolean(record && record.isBookmarked);
+    const timeSec = record ? record.timeSpentSec : 0;
+    const selected = record && Number.isInteger(record.selectedOption) ? record.selectedOption : null;
+    const hasHindi = Boolean(question.hi && question.hi.trim());
+    const useHindi = state.language === "hi" && hasHindi;
+    const questionText = useHindi ? question.hi : question.en;
+    const imageUrl = question.imageUrl ? safeImageUrl(question.imageUrl) : "";
+
+    const optionButtons = question.options.map((option, index) => {
+      let className = "option";
+      let mark = "";
+      const isCorrect = index === question.answer;
+      const isChosen = index === selected;
+      if (answered) {
+        if (isCorrect) {
+          className += " is-correct";
+          mark = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+        } else if (isChosen) {
+          className += " is-wrong";
+          mark = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+        } else {
+          className += " is-dim";
+        }
+      }
+      const resultLabel = answered ? (isCorrect ? ", correct answer" : isChosen ? ", your answer, incorrect" : "") : "";
+      return `<button type="button" class="${className}" data-option-index="${index}"${answered ? " disabled" : ""} aria-label="${esc(`${OPTION_KEYS[index]}. ${plainText(option)}${resultLabel}`)}">` +
+        `<span class="option-badge" aria-hidden="true">${OPTION_KEYS[index]}</span>` +
+        `<span class="option-text" aria-hidden="true">${renderRich(option)}</span>` +
+        `<span class="option-mark" aria-hidden="true">${mark}</span>` +
+        "</button>";
+    }).join("");
+
+    const noteResult = answered
+      ? `<span class="note-result note-result--${record.status}">${record.status === "right" ? "Correct" : "Incorrect"}</span>`
+      : '<kbd aria-hidden="true">S</kbd>';
+    const noteHtml = question.note && question.note.trim()
+      ? renderRich(question.note)
+      : '<span class="note-empty">No short note added for this question.</span>';
+
+    els.arenaInner.innerHTML = `
+      <header class="q-head">
+        <div class="q-head-left">
+          <div class="q-number"><span class="q-number-main">Q${question.qNo}</span><span class="q-number-of">of ${sheet.questions.length}</span></div>
+          <span class="q-topic">${esc(question.topic || "General")}</span>
+        </div>
+        <div class="q-tools">
+          <div class="timer${answered ? " is-answered" : ""}" role="timer" aria-label="Time on this question: ${formatTime(timeSec)}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6M12 2v3"/></svg>
+            <span data-timer-display>${formatTime(timeSec)}</span>
+          </div>
+          <div class="lang-toggle" role="group" aria-label="Question language">
+            <button type="button" class="lang-btn${!useHindi ? " is-active" : ""}" data-action="lang-en" aria-pressed="${!useHindi}" title="English (L toggles)">EN</button>
+            <span class="lang-sep" aria-hidden="true">/</span>
+            <button type="button" class="lang-btn${useHindi ? " is-active" : ""}" data-action="lang-hi" aria-pressed="${useHindi}"${hasHindi ? "" : " disabled"} title="${hasHindi ? "Hindi (L toggles)" : "Hindi text is not available"}">HI</button>
+          </div>
+          <button type="button" class="tag-btn tag-btn--hard${isHard ? " is-active" : ""}" data-action="toggle-hard" aria-pressed="${isHard}" aria-keyshortcuts="H" title="Mark as Hard (H)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 14.6 9l6 .8-4.4 4.2 1.1 6L12 17.2 6.7 20l1.1-6L3.4 9.8l6-.8L12 3.5Z"/></svg>
+            <span>Hard</span><kbd aria-hidden="true">H</kbd>
+          </button>
+          <button type="button" class="tag-btn tag-btn--bookmark${isBookmarked ? " is-active" : ""}" data-action="toggle-bookmark" aria-pressed="${isBookmarked}" aria-keyshortcuts="B" title="Bookmark (B after answering, or Shift+B anytime)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5h12v16l-6-4-6 4v-16Z"/></svg>
+            <span>Bookmark</span><kbd aria-hidden="true">B</kbd>
+          </button>
+        </div>
+      </header>
+      <article class="q-body">
+        <div class="q-text" lang="${useHindi ? "hi" : "en"}">${renderRich(questionText)}</div>
+        ${imageUrl ? `<figure class="q-figure"><img src="${esc(imageUrl)}" alt="Figure for question ${question.qNo}" loading="lazy"></figure>` : ""}
+      </article>
+      <div class="options" role="group" aria-label="Answer options">${optionButtons}</div>
+      <section class="note-box" aria-label="Sir's Method and Short Note">
+        <button type="button" class="note-toggle" data-action="toggle-note" aria-expanded="${state.noteOpen}" aria-controls="notePanel" title="Show or hide the short note (S)">
+          <span class="note-title">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.6 1 1.5 1 2.5h6c0-1 .3-1.9 1-2.5A6 6 0 0 0 12 3Z"/></svg>
+            Sir's Method / Short Note
+          </span>
+          <span class="note-meta">${noteResult}<svg class="note-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+        </button>
+        <div class="note-panel" id="notePanel"${state.noteOpen ? "" : " hidden"}>
+          <div class="note-content">${noteHtml}</div>
+        </div>
+      </section>`;
+  }
+
+  function renderFooter() {
+    const question = getActiveQuestion();
+    const filtered = getFilteredQuestions();
+    let canNavigate = false;
+    if (question && filtered.length > 0) {
+      const inFiltered = filtered.some((item) => item.id === question.id);
+      canNavigate = filtered.length > 1 || !inFiltered;
+    }
+    els.backBtn.disabled = !canNavigate;
+    els.nextBtn.disabled = !canNavigate;
+    els.solutionBtn.disabled = !question;
+    els.resetBtn.disabled = !question;
+    const solutionOpen = Boolean(question && state.noteOpen);
+    els.solutionBtn.classList.toggle("is-active", solutionOpen);
+    els.solutionBtn.setAttribute("aria-expanded", String(solutionOpen));
+  }
+
+  function renderAll(options = {}) {
+    const previousScroll = els.arenaScroll.scrollTop;
+    renderSidebar();
+    renderBreadcrumb();
+    renderMobileBar();
+    renderTopProgress();
+    renderQuestion();
+    renderRight();
+    renderFooter();
+    refreshSyncUI();
+    els.arenaScroll.scrollTop = options.scrollTop ? 0 : previousScroll;
+  }
+
+  // ── Mobile drawers ─────────────────────────────────────────────────────
+
+  function applyInertness() {
+    const collapsed = !mobileQuery.matches && state.leftCollapsed;
+    els.app.classList.toggle("is-left-collapsed", collapsed);
+    els.toggleLeftBtn.classList.toggle("is-collapsed", collapsed);
+    const toggleLabel = collapsed ? "Show sheet library" : "Collapse sheet library";
+    els.toggleLeftBtn.setAttribute("aria-label", toggleLabel);
+    els.toggleLeftBtn.title = toggleLabel;
+    els.toggleLeftBtn.setAttribute("aria-expanded", String(!collapsed));
+
+    if (mobileQuery.matches) {
+      els.leftSidebar.inert = state.drawer !== "left";
+      els.rightSidebar.inert = state.drawer !== "right";
+      els.arena.inert = Boolean(state.drawer);
+    } else {
+      els.leftSidebar.inert = collapsed;
+      els.rightSidebar.inert = false;
+      els.arena.inert = false;
+    }
+  }
+
+  function toggleLeftSidebar() {
+    if (mobileQuery.matches) return;
+    state.leftCollapsed = !state.leftCollapsed;
+    saveSettings();
+    applyInertness();
+  }
+
+  function openDrawer(side) {
+    if (!mobileQuery.matches || state.drawer === side) return;
+    state.drawer = side;
+    state.drawerTrigger = side === "left" ? els.openLeftBtn : els.openRightBtn;
+    els.leftSidebar.classList.toggle("is-open", side === "left");
+    els.rightSidebar.classList.toggle("is-open", side === "right");
+    els.scrim.hidden = false;
+    els.openLeftBtn.setAttribute("aria-expanded", String(side === "left"));
+    els.openRightBtn.setAttribute("aria-expanded", String(side === "right"));
+    applyInertness();
+    window.setTimeout(() => {
+      if (state.drawer !== side) return;
+      const button = side === "left" ? els.closeLeftBtn : els.closeRightBtn;
+      try {
+        button.focus({ preventScroll: true });
+      } catch (error) {
+        button.focus();
+      }
+    }, 30);
+  }
+
+  function closeDrawers(options = {}) {
+    const restoreFocus = options.restoreFocus !== false;
+    if (!state.drawer) {
+      applyInertness();
+      return;
+    }
+    const trigger = state.drawerTrigger;
+    state.drawer = null;
+    state.drawerTrigger = null;
+    els.leftSidebar.classList.remove("is-open");
+    els.rightSidebar.classList.remove("is-open");
+    els.scrim.hidden = true;
+    els.openLeftBtn.setAttribute("aria-expanded", "false");
+    els.openRightBtn.setAttribute("aria-expanded", "false");
+    applyInertness();
+    if (restoreFocus && trigger) {
+      try {
+        trigger.focus({ preventScroll: true });
+      } catch (error) {
+        trigger.focus();
+      }
+    }
+  }
+
+  function onViewportChange() {
+    if (!mobileQuery.matches) {
+      state.drawer = null;
+      state.drawerTrigger = null;
+      els.leftSidebar.classList.remove("is-open");
+      els.rightSidebar.classList.remove("is-open");
+      els.scrim.hidden = true;
+      els.openLeftBtn.setAttribute("aria-expanded", "false");
+      els.openRightBtn.setAttribute("aria-expanded", "false");
+    }
+    applyInertness();
+  }
+
+  // ── Event handlers ─────────────────────────────────────────────────────
+
+  function eventElement(event) {
+    return event.target instanceof Element ? event.target : null;
+  }
+
+  function bindClick(element, handler) {
+    element.addEventListener("click", (event) => {
+      if (event.detail > 0) element.blur();
+      handler(event);
+    });
+  }
+
+  function onChapterListClick(event) {
+    const target = eventElement(event);
+    if (!target) return;
+
+    const toggle = target.closest("[data-chapter-toggle]");
+    if (toggle && els.chapterList.contains(toggle)) {
+      const key = toggle.getAttribute("data-chapter-toggle");
+      const wasExpanded = state.expanded.has(key);
+      if (wasExpanded) state.expanded.delete(key);
+      else state.expanded.add(key);
+      toggle.setAttribute("aria-expanded", String(!wasExpanded));
+      const panel = document.getElementById(toggle.getAttribute("aria-controls"));
+      if (panel) panel.hidden = wasExpanded;
+      saveSettings();
+      if (event.detail > 0) toggle.blur();
+      return;
+    }
+
+    const sheetButton = target.closest("[data-sheet-id]");
+    if (sheetButton && els.chapterList.contains(sheetButton)) {
+      switchSheet(sheetButton.getAttribute("data-sheet-id"));
+    }
+  }
+
+  function onTopicClick(event) {
+    const target = eventElement(event);
+    if (!target) return;
+    const button = target.closest("[data-topic]");
+    if (!button || !els.topicPills.contains(button)) return;
+    setTopic(button.getAttribute("data-topic"));
+  }
+
+  function onStatusClick(event) {
+    const target = eventElement(event);
+    if (!target) return;
+    const button = target.closest("[data-status]");
+    if (!button || !els.statusTabs.contains(button)) return;
+    setStatus(button.getAttribute("data-status"));
+  }
+
+  function onArenaClick(event) {
+    const target = eventElement(event);
+    if (!target) return;
+
+    const optionButton = target.closest("[data-option-index]");
+    if (optionButton && els.arenaInner.contains(optionButton)) {
+      if (event.detail > 0) optionButton.blur();
+      selectOption(Number(optionButton.getAttribute("data-option-index")));
+      return;
+    }
+
+    const actionButton = target.closest("[data-action]");
+    if (!actionButton || !els.arenaInner.contains(actionButton) || actionButton.disabled) return;
+    const action = actionButton.getAttribute("data-action");
+    if (event.detail > 0) actionButton.blur();
+
+    if (action === "toggle-hard") toggleHard();
+    else if (action === "toggle-bookmark") toggleBookmark();
+    else if (action === "toggle-note") toggleNote();
+    else if (action === "lang-en") toggleLanguage("en");
+    else if (action === "lang-hi") toggleLanguage("hi");
+    else if (action === "clear-filters") clearFilters();
+  }
+
+  function onArenaImageError(event) {
+    const target = event.target;
+    if (target instanceof HTMLImageElement) {
+      const figure = target.closest(".q-figure");
+      if (figure) figure.hidden = true;
+    }
+  }
+
+  function onPaletteClick(event) {
+    const target = eventElement(event);
+    if (!target) return;
+    const button = target.closest("[data-question-id]");
+    if (!button || !els.paletteGrid.contains(button)) return;
+    // If the current cell is clicked, it is not re-rendered. Blur it so Enter
+    // returns to "Next question" instead of activating the palette again.
+    if (event.detail > 0) button.blur();
+    goToQuestion(button.getAttribute("data-question-id"));
+  }
+
+  function onKeyDown(event) {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (document.querySelector("dialog[open]")) return;
+
+    const key = event.key.toLowerCase();
+    if (key === "escape") {
+      if (state.drawer) {
+        event.preventDefault();
+        closeDrawers();
+      }
+      return;
+    }
+    if (state.drawer) return;
+
+    const target = eventElement(event);
+    const tag = target ? target.tagName.toLowerCase() : "";
+    if (target && (target.isContentEditable || tag === "input" || tag === "textarea" || tag === "select")) return;
+    const interactive = target ? target.closest("button, a, summary, [role='button'], [contenteditable='true']") : null;
+
+    if (key === "enter") {
+      if (interactive) return;
+      event.preventDefault();
+      if (!event.repeat) navigate(1);
+      return;
+    }
+
+    if (event.repeat) return;
+
+    if (key === "arrowright") {
+      event.preventDefault();
+      navigate(1);
+      return;
+    }
+    if (key === "arrowleft") {
+      event.preventDefault();
+      navigate(-1);
+      return;
+    }
+    if (key === "1" || key === "2" || key === "3" || key === "4") {
+      event.preventDefault();
+      selectIfUnanswered(Number(key) - 1);
+      return;
+    }
+    if (event.shiftKey && key === "b") {
+      event.preventDefault();
+      toggleBookmark();
+      return;
+    }
+
+    switch (key) {
+      case "a":
+        event.preventDefault();
+        selectIfUnanswered(0);
+        break;
+      case "b":
+        // B selects option B while a question is open. Once it is answered,
+        // option keys are idle, so the same key toggles the Bookmark tag.
+        event.preventDefault();
+        if (currentQuestionAnswered()) toggleBookmark();
+        else selectIfUnanswered(1);
+        break;
+      case "c":
+        event.preventDefault();
+        selectIfUnanswered(2);
+        break;
+      case "d":
+        event.preventDefault();
+        selectIfUnanswered(3);
+        break;
+      case "h":
+        event.preventDefault();
+        toggleHard();
+        break;
+      case "s":
+        event.preventDefault();
+        toggleNote();
+        break;
+      case "l":
+        event.preventDefault();
+        toggleLanguage();
+        break;
+      default:
+        break;
+    }
+  }
+
+  function onVisibilityChange() {
+    if (document.hidden) {
+      queueCurrentTime();
+      saveProgress();
+      saveQueue();
+      saveSettings();
+      // Leaving the tab is a checkpoint: flush the elapsed time now instead of
+      // leaving it queued for the next debounce window.
+      if (navigator.onLine && queueCount() > 0 && !state.sync.syncing && state.sync.available !== false) {
+        syncNow({ pull: false, reason: "hidden", keepalive: true });
+      }
+    }
+  }
+
+  function onPageHide() {
+    queueCurrentTime();
+    saveProgress();
+    saveQueue();
+    saveSettings();
+    if (navigator.onLine && queueCount() > 0 && !state.sync.syncing && state.sync.available !== false) {
+      syncNow({ pull: false, reason: "pagehide", keepalive: true });
+    }
+  }
+
+  function bindEvents() {
+    bindClick(els.themeToggle, toggleTheme);
+    bindClick(els.toggleLeftBtn, toggleLeftSidebar);
+    bindClick(els.backBtn, () => navigate(-1));
+    bindClick(els.nextBtn, () => navigate(1));
+    bindClick(els.solutionBtn, () => toggleNote());
+    bindClick(els.resetBtn, resetCurrent);
+    bindClick(els.importBtn, handleImportClick);
+    bindClick(els.exportBtn, exportProgress);
+    bindClick(els.syncBtn, manualCloudSync);
+
+    els.importFile.addEventListener("change", onImportFileSelected);
+    els.chapterList.addEventListener("click", onChapterListClick);
+    els.topicPills.addEventListener("click", onTopicClick);
+    els.statusTabs.addEventListener("click", onStatusClick);
+    els.arenaInner.addEventListener("click", onArenaClick);
+    els.arenaInner.addEventListener("error", onArenaImageError, true);
+    els.paletteGrid.addEventListener("click", onPaletteClick);
+
+    els.openLeftBtn.addEventListener("click", () => openDrawer("left"));
+    els.openRightBtn.addEventListener("click", () => openDrawer("right"));
+    els.closeLeftBtn.addEventListener("click", () => closeDrawers());
+    els.closeRightBtn.addEventListener("click", () => closeDrawers());
+    els.scrim.addEventListener("click", () => closeDrawers());
+
+    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pagehide", onPageHide);
+
+    if (typeof mobileQuery.addEventListener === "function") {
+      mobileQuery.addEventListener("change", onViewportChange);
+    } else if (typeof mobileQuery.addListener === "function") {
+      mobileQuery.addListener(onViewportChange);
+    }
+  }
+
+  // ── Boot ───────────────────────────────────────────────────────────────
+
+  function init() {
+    applyTheme(document.documentElement.dataset.theme);
+
+    const settings = loadSettings();
+    state.language = settings.language;
+    state.leftCollapsed = settings.leftCollapsed;
+    state.customSheets = loadCustomSheets();
+    setSheets(mergeSheets(getBaseSheets(), state.customSheets));
+    state.progress = loadProgress();
+    state.sync.clientId = getClientId();
+    state.sync.queue = loadQueue();
+    state.sync.lastSyncAt = cleanIso(readString(STORAGE.lastSync, "")) || null;
+
+    const chapterKeys = [];
+    for (const subject of state.hierarchy) {
+      for (const chapter of subject.chapters) chapterKeys.push(chapter.key);
+    }
+    if (Array.isArray(settings.expandedChapters)) {
+      state.expanded = new Set(settings.expandedChapters.filter((key) => chapterKeys.includes(key)));
+    } else {
+      state.expanded = new Set(chapterKeys);
+    }
+
+    let sheet = getSheet(settings.currentSheetId);
+    if (!sheet && state.sheets.length > 0) sheet = state.sheets[0];
+    if (sheet) {
+      state.activeSheetId = sheet.sheetId;
+      state.expanded.add(chapterKeyFor(sheet.subject, sheet.chapterId));
+      const savedQuestion = sheet.questions.find((question) => question.id === settings.currentQuestionId);
+      state.activeQuestionId = savedQuestion
+        ? savedQuestion.id
+        : sheet.questions.length > 0 ? sheet.questions[0].id : null;
+    }
+
+    state.topic = "All";
+    state.status = "all";
+    state.noteOpen = false;
+
+    const pending = queueCount();
+    if (!navigator.onLine) {
+      state.sync.phase = "offline";
+      state.sync.meta = "Offline · saved locally";
+    } else if (pending > 0) {
+      state.sync.phase = "pending";
+      state.sync.meta = pendingMeta(pending);
+    } else if (state.sync.lastSyncAt) {
+      state.sync.phase = "synced";
+      state.sync.meta = syncedMeta(state.sync.lastSyncAt);
+    } else {
+      state.sync.phase = "local";
+      state.sync.meta = "Saved locally";
+    }
+
+    bindEvents();
+    applyInertness();
+    renderAll({ scrollTop: true });
+    window.setInterval(onTick, 1000);
+
+    if (!navigator.onLine) return;
+    syncNow({ pull: true, reason: "initial" });
+    syncSheetsFromCloud({ pull: true, reason: "initial" });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+
+})();

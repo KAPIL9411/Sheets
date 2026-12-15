@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#121417" id="themeColorMeta">
+  <title>SSC Maths — Sheet Practice</title>
+  <meta name="description" content="A quiet, keyboard-first workspace for SSC Maths sheet practice.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <script>
+    (function () {
+      try {
+        var theme = localStorage.getItem("ssc-theme-v1");
+        if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+      } catch (error) { /* Storage can be blocked; dark is the default. */ }
+    })();
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#arena">Skip to question</a>
+
+  <div class="app" id="app">
+    <!-- ───────────── Left sidebar ───────────── -->
+    <aside class="sidebar sidebar--left" id="leftSidebar" aria-label="Sheet library and filters">
+      <div class="brand-row">
+        <div class="brand" aria-label="SSC Maths Sheet Practice">
+          <span class="brand-mark" aria-hidden="true">S<span>/</span></span>
+          <span class="brand-copy">
+            <span class="brand-title">SSC MATHS</span>
+            <span class="brand-sub">Sheet Practice</span>
+          </span>
+        </div>
+        <div class="brand-actions">
+          <button type="button" id="themeToggle" class="icon-btn" aria-label="Switch to light mode" title="Switch theme">
+            <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41"/></svg>
+            <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.2A8.4 8.4 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7Z"/></svg>
+          </button>
+          <button type="button" id="closeLeftBtn" class="icon-btn drawer-close" aria-label="Close sheets panel">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="sidebar-scroll">
+        <section class="side-section" aria-labelledby="libraryLabel">
+          <div class="side-heading" id="libraryLabel">Sheet Library</div>
+          <div id="chapterList" class="chapter-list"></div>
+        </section>
+
+        <section class="side-section" aria-labelledby="topicLabel">
+          <div class="side-heading" id="topicLabel">Sub-topic / Class</div>
+          <div id="topicPills" class="topic-pills" role="group" aria-label="Filter by sub-topic or class"></div>
+        </section>
+
+        <section class="side-section" aria-labelledby="statusLabel">
+          <div class="side-heading" id="statusLabel">Status</div>
+          <div id="statusTabs" class="status-tabs" role="tablist" aria-orientation="vertical" aria-label="Filter by status"></div>
+        </section>
+      </div>
+
+      <div class="sidebar-footer">
+        <input type="file" id="importFile" accept=".json,application/json" hidden>
+        <button type="button" id="importBtn" class="side-action" title="Import a sheet JSON file">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7.5 8.5 12 4l4.5 4.5M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4"/></svg>
+          <span>Import Sheet JSON</span>
+        </button>
+        <button type="button" id="exportBtn" class="side-action" title="Export all saved progress as JSON">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M7.5 11.5 12 16l4.5-4.5M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4"/></svg>
+          <span>Export Progress JSON</span>
+        </button>
+        <button type="button" id="syncBtn" class="sync-btn" title="Sync progress and imported sheets with Cloudflare D1">
+          <span class="sync-main">
+            <span class="sync-dot" id="syncDot" aria-hidden="true"></span>
+            <span id="syncLabel">Cloud Sync</span>
+            <svg class="sync-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3M4 5v4h4M4 13a8 8 0 0 0 14.9 3M20 19v-4h-4"/></svg>
+          </span>
+          <span class="sync-meta" id="syncMeta">Saved locally</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="scrim" id="scrim" hidden></div>
+
+    <!-- ───────────── Center practice arena ───────────── -->
+    <main class="arena" id="arena" tabindex="-1">
+      <header class="mobile-bar" aria-label="Sheet controls">
+        <button type="button" id="openLeftBtn" class="icon-btn" aria-label="Open sheets and filters" aria-controls="leftSidebar" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+        </button>
+        <div class="mobile-title">
+          <span id="mobileChapter">Profit &amp; Loss</span>
+          <span id="mobileSheet">Sheet 1</span>
+        </div>
+        <button type="button" id="openRightBtn" class="mobile-palette-btn" aria-label="Open progress and question palette" aria-controls="rightSidebar" aria-expanded="false">
+          <span id="mobileProgress">0/0</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg>
+        </button>
+      </header>
+
+      <div class="sheet-progress" id="topProgress" role="progressbar" aria-label="Sheet completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="sheet-progress-fill" id="topProgressFill"></div>
+      </div>
+
+      <div class="breadcrumb-row">
+        <button type="button" id="toggleLeftBtn" class="icon-btn panel-toggle" aria-label="Collapse sheet library" aria-controls="leftSidebar" aria-expanded="true" title="Collapse sheet library">
+          <svg class="panel-icon-collapse" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M16 9l-3 3 3 3"/></svg>
+          <svg class="panel-icon-expand" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M14 9l3 3-3 3"/></svg>
+        </button>
+        <nav class="breadcrumb" id="breadcrumb" aria-label="Breadcrumb"></nav>
+      </div>
+
+      <div class="arena-scroll" id="arenaScroll">
+        <div class="arena-inner" id="arenaInner"></div>
+      </div>
+
+      <footer class="nav-bar" aria-label="Question navigation">
+        <div class="nav-inner">
+          <div class="nav-group">
+            <button type="button" id="backBtn" class="nav-btn nav-btn--ghost" title="Previous question (←)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+              <span>Back</span>
+            </button>
+            <button type="button" id="nextBtn" class="nav-btn nav-btn--primary" title="Next question (→ or Enter)">
+              <span>Next</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
+          </div>
+          <div class="nav-group nav-group--end">
+            <button type="button" id="solutionBtn" class="nav-btn nav-btn--text" title="Show or hide solution (S)" aria-expanded="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.6 1 1.5 1 2.5h6c0-1 .3-1.9 1-2.5A6 6 0 0 0 12 3Z"/></svg>
+              <span>Show Solution</span>
+              <kbd>S</kbd>
+            </button>
+            <button type="button" id="resetBtn" class="nav-btn nav-btn--text" title="Reset this question">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4.5 15a8 8 0 1 0 1.4-8.5L4 10"/></svg>
+              <span>Reset Question</span>
+            </button>
+          </div>
+        </div>
+        <span id="srStatus" class="sr-only" aria-live="polite" aria-atomic="true"></span>
+      </footer>
+    </main>
+
+    <!-- ───────────── Right sidebar ───────────── -->
+    <aside class="sidebar sidebar--right" id="rightSidebar" aria-label="Sheet progress and question palette">
+      <div class="right-head">
+        <div class="side-heading">Sheet Progress</div>
+        <button type="button" id="closeRightBtn" class="icon-btn drawer-close" aria-label="Close progress and palette">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div class="right-scroll">
+        <div class="right-sheet-name" id="rightSheetName"></div>
+        <section class="progress-card" id="progressCard" aria-label="Sheet progress summary"></section>
+        <section class="palette-block" aria-labelledby="paletteLabel">
+          <div class="palette-head">
+            <span class="side-heading" id="paletteLabel">Question Palette</span>
+            <span class="palette-meta" id="paletteMeta"></span>
+          </div>
+          <div class="palette-grid" id="paletteGrid" role="group" aria-label="Jump to a question"></div>
+          <div class="palette-legend" aria-hidden="true">
+            <span><i class="legend-swatch legend-right"></i>Right</span>
+            <span><i class="legend-swatch legend-wrong"></i>Wrong</span>
+            <span><i class="legend-swatch legend-hard"></i>Hard</span>
+            <span><i class="legend-swatch legend-bookmark"></i>Bookmarked</span>
+            <span><i class="legend-swatch legend-current"></i>Current</span>
+          </div>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <noscript>
+    <div class="noscript">This practice workspace needs JavaScript. Enable it in your browser to continue.</div>
+  </noscript>
+
+  <script src="/data/sheets.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

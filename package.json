@@ -1,0 +1,15 @@
+{
+  "name": "sheetspractice",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Keyboard-first SSC Maths sheet practice on Cloudflare Pages, Functions, D1 and localStorage.",
+  "scripts": {
+    "dev": "wrangler pages dev",
+    "db:local": "wrangler d1 execute ssc-maths-progress --local --file=./schema.sql",
+    "db:remote": "wrangler d1 execute ssc-maths-progress --remote --file=./schema.sql",
+    "deploy": "wrangler pages deploy public --project-name sheetspractice"
+  },
+  "devDependencies": {
+    "wrangler": "^4.173.1"
+  }
+}

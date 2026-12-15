@@ -1,0 +1,216 @@
+# SSC Maths — Sheet Practice
+
+A quiet, keyboard-first practice desk for SSC Maths sheets. Built to run entirely on Cloudflare's free tier:
+
+- **Cloudflare Pages** for the static app (`public/`)
+- **Pages Functions** for `/api/sync` and `/api/health` (`functions/api/`)
+- **Cloudflare D1** for optional cloud backup (`schema.sql`)
+- **Browser `localStorage`** for progress, imported sheets, settings and the pending sync queue
+
+No build step, no framework, no paid services, no credit card.
+
+## What is included
+
+- Three-column desktop workspace: **250px** sheet/filter sidebar, a centred **760px** practice column, and a **260px** progress/palette sidebar. The left sheet library can be collapsed with the panel button next to the breadcrumb; the choice is remembered.
+- Mobile layout with the sidebars as slide-in drawers.
+- Multi-level hierarchy: Subject → Chapter → Sheet → Sub-topic/Class → Question.
+- Strict sheet scoping: numbering, counters, filters, stopwatch and palette all belong to the active sheet.
+- Empty sheet library by default, ready for your own chapterwise sheets through **Import Sheet JSON**.
+- Instant Right / Wrong feedback, a collapsible **Sir's Method / Short Note** box, per-question stopwatch, Hard and Bookmark tags.
+- Dark matte theme by default, with a crisp light theme toggle.
+- JSON sheet import saved to D1 and shared across devices, JSON progress export, and batched D1 progress sync.
+- Keyboard shortcuts for answering, moving, tagging, solutions and language.
+
+## Run locally
+
+Requires Node.js 20 or newer.
+
+```bash
+npm install
+npm run db:local
+npm run dev
+```
+
+Open `http://localhost:8788`. `npm run db:local` creates the local D1 table in `.wrangler/state`; Wrangler starts Pages Functions and the D1 binding together.
+
+## Deploy to Cloudflare (free plan)
+
+1. Log in and create the D1 database:
+
+   ```bash
+   npx wrangler login
+   npx wrangler d1 create ssc-maths-progress
+   ```
+
+2. Copy the printed `database_id` into `wrangler.toml`, replacing `REPLACE_WITH_YOUR_D1_DATABASE_ID`.
+
+3. Create the remote table and deploy:
+
+   ```bash
+   npm run db:remote
+   npm run deploy
+   ```
+
+   The first deploy creates the Pages project `sheetspractice`, available at `https://sheetspractice.pages.dev`. Cloudflare cannot rename a `.pages.dev` subdomain after creation; a different name needs a new Pages project. Create it first with `npx wrangler pages project create <name> --production-branch main`, then deploy.
+
+`wrangler.toml` is the source of truth for the Pages project, so the `DB` D1 binding is deployed with the Functions. If you attach the binding later in the dashboard instead, run the deploy again.
+
+Useful checks:
+
+```bash
+curl https://sheetspractice.pages.dev/api/health
+# {"ok":true,"db":true,"serverTime":"..."}
+```
+
+## Keyboard shortcuts
+
+| Key | Action |
+| --- | --- |
+| `1` `2` `3` `4` | Select option A, B, C, D |
+| `A` `B` `C` `D` | Select option A, B, C, D while the question is unanswered |
+| `Enter` or `→` | Next question in the active filter |
+| `←` | Previous question |
+| `H` | Toggle Hard tag |
+| `S` | Toggle the short note |
+| `L` | Toggle English / Hindi question text |
+
+**One conflict in the brief:** `B` is listed both as "select option B" and as "toggle Bookmark". The app resolves it by context:
+
+- While a question is **unanswered**, `B` selects option B (use `2` if you prefer numbers).
+- Once the question is **answered**, `B` toggles the Bookmark tag.
+- `Shift+B` toggles Bookmark at any time, including on unanswered questions.
+
+When the cursor is in a form field, shortcuts are ignored. `Enter` on a focused button activates that button as usual. `Esc` closes an open mobile drawer.
+
+## Sheet JSON import
+
+Import from the left sidebar. Maximum file size is 2 MB and a sheet can hold up to 500 questions. A sheet with an existing `sheetId` is replaced; otherwise it is added under its subject and chapter. Question IDs must be unique across all sheets.
+
+```json
+{
+  "subject": "Quantitative Aptitude",
+  "chapterId": "profit-loss",
+  "chapterName": "Profit & Loss",
+  "sheetId": "pnl-sheet-06",
+  "sheetName": "Sheet 6 — My Questions",
+  "questions": [
+    {
+      "id": "pnl-s6-001",
+      "qNo": 1,
+      "topic": "Ratio Merging",
+      "en": "If CP : SP = 4 : 5, find the profit percent.",
+      "hi": "यदि क्रय मूल्य : विक्रय मूल्य = 4 : 5 है, तो लाभ प्रतिशत ज्ञात कीजिए।",
+      "options": ["20%", "25%", "30%", "15%"],
+      "answer": 1,
+      "note": "**Profit % = \\frac{1}{4} × 100 = 25%.**",
+      "imageUrl": "https://example.com/figure.png"
+    }
+  ]
+}
+```
+
+Rules:
+
+- Required: `subject`, `chapterId`, `chapterName`, `sheetId`, `sheetName`, non-empty `questions`.
+- Required per question: unique `id`, `en`, four `options`, integer `answer` from `0` to `3`.
+- Optional: `hi` (falls back to English if absent), `topic` (defaults to `General`), `note`, `imageUrl` (http, https, relative or image data URL).
+- `qNo` is ignored on import. Numbering is always reassigned in array order as `1..N`, so sheets cannot collide.
+- Text supports two small helpers: `\frac{a}{b}` for a stacked fraction (write `\\frac` inside JSON) and `**bold**`. All other text is escaped.
+
+Imported sheets are saved to Cloudflare D1 through `/api/sheets` and loaded on every visit from any browser. A local copy is kept under `ssc-custom-sheets-v1` for instant loading and offline imports; pending uploads retry automatically. The built-in library (`public/data/sheets.js`) starts empty, so the sidebar shows the empty state until the first sheet is imported.
+
+### Adding chapterwise sheets
+
+1. Write one JSON file per sheet, using the schema above.
+2. Use the same `subject` and `chapterId` for all sheets that belong to the same chapter. The sidebar groups them under one chapter automatically.
+3. Give each sheet its own `sheetId` and `sheetName`, for example `time-work-sheet-01` and `time-work-sheet-02`.
+4. Keep every question `id` unique across all sheets and chapters. A simple prefix such as `tw-s1-001` avoids collisions.
+5. Open **Import Sheet JSON** at the bottom of the left sidebar and select the file. Repeat for each sheet.
+
+Example: to add a new chapter **Time & Work** with two sheets under **Quantitative Aptitude**, import `time-work-sheet-01.json` and `time-work-sheet-02.json`. Both files use:
+
+```json
+"subject": "Quantitative Aptitude",
+"chapterId": "time-work",
+"chapterName": "Time & Work"
+```
+
+The first import creates the chapter and shows it in the sidebar. The second import adds a second sheet under that same chapter. Importing a file whose `sheetId` already exists replaces that sheet. To change chapter order or move sheets between chapters, edit the JSON `subject`, `chapterId` and `chapterName` and import again. To build a new chapter with no existing sheets, import its first sheet; no code change is needed.
+
+## Progress and cloud sync
+
+Every answer is written to `localStorage` before anything touches the network. The progress map follows the requested shape:
+
+```json
+{
+  "pnl-s1-001": {
+    "sheetId": "pnl-sheet-01",
+    "chapterId": "profit-loss",
+    "status": "right",
+    "selectedOption": 2,
+    "isHard": false,
+    "isBookmarked": false,
+    "timeSpentSec": 34,
+    "attempts": 1,
+    "lastAttemptedAt": "2026-12-15T10:30:00.000Z",
+    "updatedAt": "2026-12-15T10:30:00.000Z"
+  }
+}
+```
+
+`Export Progress JSON` downloads this map as `ssc-maths-progress-YYYY-MM-DD.json`.
+
+### Cloud sync behaviour
+
+- The first visit makes **one** `GET /api/sync` request. There is no polling.
+- Changes go into a per-question queue: a newer change for the same question replaces the older queued change.
+- The stopwatch writes locally every second, but only enters the cloud queue at a checkpoint: answering, tagging, resetting, leaving or switching the question, or hiding/closing the tab. Reading an unsolved question therefore does not create a request every second.
+- An automatic push runs **12 seconds after the first queued change**. Timer ticks and quick answers in that window join the same batch.
+- A batch holds at most **100 changes**. Larger queues are sent one batch at a time. The API rejects batches over 100 with `400 batch_too_large`.
+- A failed push keeps the queue and retries with exponential backoff (15s, 30s, 60s, 120s, 300s). Manual sync, hiding or closing the page, or coming back online flushes sooner.
+- `POST /api/sync` is last-write-wins per question using `updatedAt`; stale writes do not overwrite newer D1 rows. The client also merges remote records by the newest `updatedAt`.
+- The UI shows one of: `Synced HH:MM`, `N changes queued`, `Syncing…`, `Sync failed · retrying`, `Offline · saved locally`, or `Local only` when D1 is not configured.
+
+Progress sync uses an anonymous random ID stored in this browser (`ssc-sync-client-v1`). There is no login. Clearing site data generates a new ID, so export progress first if you want a portable backup. Do not put personal data in the sheet JSON sent to sync; only progress records are sent.
+
+### Sheet cloud storage
+
+- **Sheets are shared:** every visitor loads the same sheet library from D1 (`sheets` and `sheet_questions` tables). A sheet imported on one device appears on every device after refresh.
+- On load, the app pulls `/api/sheets` and merges it with the local copy. Local sheets missing from D1, including sheets imported before cloud storage was added, are uploaded automatically.
+- Importing a sheet updates the local UI first, then saves it to D1. The toast confirms `Saved to cloud.` If the upload fails, the sheet stays in this browser, is marked pending, and retries with backoff, on the next visit, when back online, or from **Cloud Sync**.
+- Importing an existing `sheetId` replaces its sheet name, chapter and questions in D1. Question IDs must be unique across all sheets; the API rejects a duplicate with `409 question_id_conflict`.
+- Each question is stored as its own row, so a large sheet does not hit D1's 2 MB single-row limit. The existing 2 MB import file limit still applies.
+- The sheet API has no login, like the progress sync API. Anyone who can open the site can import or replace sheets. Use Cloudflare Access if you need to restrict who can edit the library.
+- Clearing browser site data does not remove cloud sheets. They load again from D1 on the next visit.
+
+### API summary
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/health` | Checks that the Function and `DB` binding respond. |
+| `GET` | `/api/sync?clientId=...` | Returns all saved progress rows for one sync ID. |
+| `POST` | `/api/sync` | Upserts `{ "clientId": "...", "changes": [ ... ] }`, 1–100 changes. |
+| `GET` | `/api/sheets` | Returns the shared imported sheet library from D1. |
+| `POST` | `/api/sheets` | Validates and upserts `{ "sheet": { ... } }`, replacing that sheet's questions. |
+
+`clientId` must be 8–64 characters from `A-Z a-z 0-9 _ -`. Request bodies are limited to 256 KB.
+
+## Project layout
+
+```text
+functions/api/sync.js    GET pull + POST batched upsert, validation, last-write-wins
+functions/api/sheets.js  GET shared sheet library + POST validate/upsert one sheet
+functions/api/health.js  D1 health check
+public/index.html        App shell
+public/styles.css        Editorial dark/light design system and responsive layout
+public/app.js            State, keyboard handling, rendering, sync queue, import/export
+public/data/sheets.js    Built-in sheets (edit or extend freely)
+schema.sql               D1 table and index
+wrangler.toml            Pages project + D1 binding configuration
+```
+
+After editing `public/data/sheets.js`, check that the file still parses:
+
+```bash
+node --check public/data/sheets.js
+```

@@ -1,0 +1,13 @@
+"$schema" = "./node_modules/wrangler/config-schema.json"
+name = "sheetspractice"
+compatibility_date = "2026-12-15"
+pages_build_output_dir = "public"
+
+# 1. Run: npx wrangler d1 create ssc-maths-progress
+# 2. Replace database_id with the value printed by that command.
+# 3. Run: npm run db:remote
+[[d1_databases]]
+binding = "DB"
+database_name = "ssc-maths-progress"
+database_id = "18a1b0e3-26f0-4e0c-b168-f58680909b1c"
+preview_database_id = "DB"
