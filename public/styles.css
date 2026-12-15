@@ -1085,10 +1085,24 @@ kbd {
   color: var(--hard-text);
 }
 
-.tag-btn--bookmark.is-active {
+.tag-btn--bookmark.is-active,
+.tag-btn--timer.is-active,
+.tag-btn--fullscreen.is-active {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent-text);
+}
+
+.tag-btn--fullscreen .fs-exit {
+  display: none;
+}
+
+.tag-btn--fullscreen.is-active .fs-enter {
+  display: none;
+}
+
+.tag-btn--fullscreen.is-active .fs-exit {
+  display: block;
 }
 
 .tag-btn.is-active kbd {
@@ -1925,7 +1939,7 @@ kbd {
 
 /* ── Desktop: collapse the left sheet library ──────────────────────────── */
 
-@media (min-width: 1120px) {
+@media (min-width: 1024px) {
   .app {
     transition: grid-template-columns 0.22s var(--ease);
   }
@@ -1953,7 +1967,18 @@ kbd {
 
 /* ── Mid-width desktop: give the arena a little more room ──────────────── */
 
-@media (min-width: 1120px) and (max-width: 1320px) {
+@media (min-width: 1024px) and (max-width: 1180px) {
+  :root {
+    --sidebar-left: 220px;
+    --sidebar-right: 240px;
+  }
+
+  .app.is-left-collapsed {
+    grid-template-columns: 0 minmax(0, 1fr) var(--sidebar-right);
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1320px) {
   .arena-inner {
     padding-right: 32px;
     padding-left: 32px;
@@ -1972,7 +1997,7 @@ kbd {
 
 /* ── Tablet / mobile: both sidebars become drawers ─────────────────────── */
 
-@media (max-width: 1119px) {
+@media (max-width: 1023px) {
   .app {
     grid-template-columns: minmax(0, 1fr);
   }

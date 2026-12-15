@@ -75,7 +75,7 @@
     toast: $("toast"),
   };
 
-  const mobileQuery = window.matchMedia("(max-width: 1119px)");
+  const mobileQuery = window.matchMedia("(max-width: 1023px)");
 
   const state = {
     sheets: [],
@@ -90,6 +90,7 @@
     language: "en",
     noteOpen: false,
     leftCollapsed: false,
+    timedPractice: false,
     drawer: null,
     drawerTrigger: null,
     sync: {
@@ -506,6 +507,7 @@
         ? safe.expandedChapters.filter((key) => typeof key === "string")
         : null,
       leftCollapsed: safe.leftCollapsed === true,
+      timedPractice: safe.timedPractice === true,
     };
   }
 
@@ -516,6 +518,7 @@
       currentQuestionId: state.activeQuestionId,
       expandedChapters: Array.from(state.expanded),
       leftCollapsed: state.leftCollapsed,
+      timedPractice: state.timedPractice,
     });
   }
 
@@ -1368,12 +1371,65 @@
     updateProgress(question.id, { status: "unsolved", selectedOption: null, timeSpentSec: 0 });
     state.noteOpen = false;
     if (!reconcileAfterFilterSensitiveEdit(question.id)) renderAll();
-    announce(`Question ${question.qNo} reset. The timer starts again.`);
+    announce(state.timedPractice
+      ? `Question ${question.qNo} reset. The timer starts again.`
+      : `Question ${question.qNo} reset.`);
+  }
+
+  function toggleTimedPractice() {
+    state.timedPractice = !state.timedPractice;
+    saveSettings();
+    renderAll();
+    if (state.timedPractice) {
+      showToast("Timed practice on. The timer is visible.");
+      announce("Timed practice on. The timer is visible.");
+    } else {
+      showToast("Timed practice off. The timer is hidden.");
+      announce("Timed practice off. The timer is hidden.");
+    }
+  }
+
+  // ── Full screen ────────────────────────────────────────────────────────
+
+  function fullscreenElement() {
+    return document.fullscreenElement || document.webkitFullscreenElement || null;
+  }
+
+  function updateFullscreenUI() {
+    const active = Boolean(fullscreenElement());
+    const button = els.arenaInner.querySelector('[data-action="toggle-fullscreen"]');
+    if (!button) return;
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", String(active));
+    const label = button.querySelector("[data-fullscreen-label]");
+    if (label) label.textContent = active ? "Exit Full Screen" : "Full Screen";
+    const text = active ? "Exit full screen (F)" : "Full screen (F)";
+    button.title = text;
+    button.setAttribute("aria-label", text);
+  }
+
+  async function toggleFullscreen() {
+    const root = document.documentElement;
+    try {
+      if (fullscreenElement()) {
+        if (document.exitFullscreen) await document.exitFullscreen();
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      } else if (root.requestFullscreen) {
+        await root.requestFullscreen();
+      } else if (root.webkitRequestFullscreen) {
+        root.webkitRequestFullscreen();
+      } else {
+        showToast("Full screen is not available in this browser.", 4200);
+      }
+    } catch (error) {
+      showToast("Full screen is not available right now.", 4200);
+    }
   }
 
   // ── Stopwatch ──────────────────────────────────────────────────────────
 
   function timerShouldRun() {
+    if (!state.timedPractice) return false;
     if (document.hidden) return false;
     if (document.querySelector("dialog[open]")) return false;
     if (mobileQuery.matches && state.drawer) return false;
@@ -2091,10 +2147,20 @@
           <span class="q-topic">${esc(question.topic || "General")}</span>
         </div>
         <div class="q-tools">
+          ${state.timedPractice ? `
           <div class="timer${answered ? " is-answered" : ""}" role="timer" aria-label="Time on this question: ${formatTime(timeSec)}">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6M12 2v3"/></svg>
             <span data-timer-display>${formatTime(timeSec)}</span>
-          </div>
+          </div>` : ""}
+          <button type="button" class="tag-btn tag-btn--timer${state.timedPractice ? " is-active" : ""}" data-action="toggle-timer" aria-pressed="${state.timedPractice}" aria-keyshortcuts="T" title="${state.timedPractice ? "Turn timed practice off (T)" : "Turn timed practice on (T)"}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6M12 2v3"/></svg>
+            <span>${state.timedPractice ? "Timer On" : "Timer"}</span><kbd aria-hidden="true">T</kbd>
+          </button>
+          <button type="button" class="tag-btn tag-btn--fullscreen" data-action="toggle-fullscreen" aria-pressed="${Boolean(fullscreenElement())}" aria-keyshortcuts="F" aria-label="Full screen (F)" title="Full screen (F)">
+            <svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>
+            <svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5"/></svg>
+            <span data-fullscreen-label>${fullscreenElement() ? "Exit Full Screen" : "Full Screen"}</span><kbd aria-hidden="true">F</kbd>
+          </button>
           <div class="lang-toggle" role="group" aria-label="Question language">
             <button type="button" class="lang-btn${!useHindi ? " is-active" : ""}" data-action="lang-en" aria-pressed="${!useHindi}" title="English (L toggles)">EN</button>
             <span class="lang-sep" aria-hidden="true">/</span>
@@ -2153,6 +2219,7 @@
     renderMobileBar();
     renderTopProgress();
     renderQuestion();
+    updateFullscreenUI();
     renderRight();
     renderFooter();
     refreshSyncUI();
@@ -2320,6 +2387,8 @@
     else if (action === "toggle-note") toggleNote();
     else if (action === "lang-en") toggleLanguage("en");
     else if (action === "lang-hi") toggleLanguage("hi");
+    else if (action === "toggle-timer") toggleTimedPractice();
+    else if (action === "toggle-fullscreen") toggleFullscreen();
     else if (action === "clear-filters") clearFilters();
   }
 
@@ -2423,6 +2492,14 @@
         event.preventDefault();
         toggleLanguage();
         break;
+      case "t":
+        event.preventDefault();
+        toggleTimedPractice();
+        break;
+      case "f":
+        event.preventDefault();
+        toggleFullscreen();
+        break;
       default:
         break;
     }
@@ -2481,6 +2558,8 @@
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
     document.addEventListener("visibilitychange", onVisibilityChange);
+    document.addEventListener("fullscreenchange", updateFullscreenUI);
+    document.addEventListener("webkitfullscreenchange", updateFullscreenUI);
     window.addEventListener("pagehide", onPageHide);
 
     if (typeof mobileQuery.addEventListener === "function") {
@@ -2498,6 +2577,7 @@
     const settings = loadSettings();
     state.language = settings.language;
     state.leftCollapsed = settings.leftCollapsed;
+    state.timedPractice = settings.timedPractice;
     state.customSheets = loadCustomSheets();
     setSheets(mergeSheets(getBaseSheets(), state.customSheets));
     state.progress = loadProgress();
