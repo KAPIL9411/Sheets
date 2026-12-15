@@ -43,7 +43,6 @@
     arenaScroll: $("arenaScroll"),
     arenaInner: $("arenaInner"),
     chapterList: $("chapterList"),
-    topicPills: $("topicPills"),
     statusTabs: $("statusTabs"),
     breadcrumb: $("breadcrumb"),
     topProgress: $("topProgress"),
@@ -1920,25 +1919,7 @@
       }
       els.chapterList.innerHTML = html.join("");
     }
-    renderTopicPills();
     renderStatusTabs();
-  }
-
-  function renderTopicPills() {
-    const sheet = getActiveSheet();
-    if (!sheet) {
-      els.topicPills.innerHTML = "";
-      return;
-    }
-    const topics = ["All"].concat(getTopics(sheet));
-    if (!topics.includes(state.topic)) {
-      state.topic = "All";
-      state.status = "all";
-    }
-    els.topicPills.innerHTML = topics.map((topic) => {
-      const active = topic === state.topic;
-      return `<button type="button" class="topic-pill${active ? " is-active" : ""}" data-topic="${esc(topic)}" aria-pressed="${active}">${esc(topic)}</button>`;
-    }).join("");
   }
 
   function renderStatusTabs() {
@@ -2350,14 +2331,6 @@
     }
   }
 
-  function onTopicClick(event) {
-    const target = eventElement(event);
-    if (!target) return;
-    const button = target.closest("[data-topic]");
-    if (!button || !els.topicPills.contains(button)) return;
-    setTopic(button.getAttribute("data-topic"));
-  }
-
   function onStatusClick(event) {
     const target = eventElement(event);
     if (!target) return;
@@ -2542,7 +2515,6 @@
 
     els.importFile.addEventListener("change", onImportFileSelected);
     els.chapterList.addEventListener("click", onChapterListClick);
-    els.topicPills.addEventListener("click", onTopicClick);
     els.statusTabs.addEventListener("click", onStatusClick);
     els.arenaInner.addEventListener("click", onArenaClick);
     els.arenaInner.addEventListener("error", onArenaImageError, true);
