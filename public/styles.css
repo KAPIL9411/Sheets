@@ -889,6 +889,41 @@ kbd {
   height: 17px;
 }
 
+.home-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  color: var(--text-2);
+  font-family: var(--font-head);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  transition: background 0.14s var(--ease), border-color 0.14s var(--ease), color 0.14s var(--ease);
+}
+
+.home-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.home-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.app.is-home .home-btn {
+  display: none;
+}
+
 .panel-toggle .panel-icon-expand {
   display: none;
 }
@@ -1631,6 +1666,17 @@ kbd {
 
 .home-sheet.is-complete .home-sheet-action {
   color: var(--correct-text);
+}
+
+@media (max-width: 560px) {
+  .home-btn {
+    width: 28px;
+    padding: 0;
+  }
+
+  .home-btn span {
+    display: none;
+  }
 }
 
 /* ── Home layout: hide the empty progress sidebar and question footer ──── */

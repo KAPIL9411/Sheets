@@ -63,6 +63,7 @@
     themeToggle: $("themeToggle"),
     themeColorMeta: $("themeColorMeta"),
     toggleLeftBtn: $("toggleLeftBtn"),
+    homeBtn: $("homeBtn"),
     importBtn: $("importBtn"),
     importFile: $("importFile"),
     codeDialog: $("codeDialog"),
@@ -2528,6 +2529,21 @@
     }
   }
 
+  function goHome() {
+    if (!state.practicing) return;
+    queueCurrentTime();
+    state.practicing = false;
+    state.activeSheetId = null;
+    state.activeQuestionId = null;
+    state.topic = "All";
+    state.status = "all";
+    state.noteOpen = false;
+    saveSettings();
+    renderAll({ scrollTop: true });
+    closeDrawers({ restoreFocus: false });
+    announce("Practice Home.");
+  }
+
   function toggleLeftSidebar() {
     if (mobileQuery.matches) return;
     state.leftCollapsed = !state.leftCollapsed;
@@ -2818,6 +2834,7 @@
   function bindEvents() {
     bindClick(els.themeToggle, toggleTheme);
     bindClick(els.toggleLeftBtn, toggleLeftSidebar);
+    bindClick(els.homeBtn, goHome);
     bindClick(els.backBtn, () => navigate(-1));
     bindClick(els.nextBtn, () => navigate(1));
     bindClick(els.solutionBtn, () => toggleNote());
