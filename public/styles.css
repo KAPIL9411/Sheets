@@ -1451,6 +1451,222 @@ kbd {
   font-style: italic;
 }
 
+/* ── Practice chooser (home) ───────────────────────────────────────────── */
+
+.home {
+  padding-top: 10px;
+}
+
+.home-head {
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--border);
+}
+
+.home-kicker {
+  margin-bottom: 10px;
+  color: var(--accent-text);
+  font-family: var(--font-head);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.home-title {
+  max-width: 620px;
+  color: var(--text);
+  font-family: var(--font-head);
+  font-size: 42px;
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: 0.005em;
+}
+
+.home-text {
+  max-width: 520px;
+  margin-top: 10px;
+  color: var(--text-2);
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+
+.home-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+
+.home-summary strong {
+  margin-right: 3px;
+  color: var(--text);
+  font-family: var(--font-head);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.home-subject {
+  margin-top: 28px;
+}
+
+.home-subject-label {
+  margin-bottom: 14px;
+  color: var(--text-2);
+  font-family: var(--font-head);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.home-chapter {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.home-chapter + .home-chapter {
+  margin-top: 22px;
+}
+
+.home-chapter-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.home-chapter-name {
+  color: var(--text);
+  font-family: var(--font-head);
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+}
+
+.home-chapter-meta {
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.home-sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.home-sheet {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 58px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  transition: background 0.14s var(--ease), border-color 0.14s var(--ease);
+}
+
+.home-sheet:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+
+.home-sheet-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.home-sheet-name {
+  color: var(--text);
+  font-family: var(--font-head);
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.18;
+  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
+}
+
+.home-sheet-meta {
+  color: var(--text-2);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.home-sheet-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  color: var(--accent-text);
+  font-family: var(--font-head);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.home-sheet-action svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2;
+}
+
+.home-sheet.is-complete .home-sheet-action {
+  color: var(--correct-text);
+}
+
+/* ── Home layout: hide the empty progress sidebar and question footer ──── */
+
+.app.is-home .sidebar--right {
+  display: none;
+}
+
+.app.is-home .nav-bar {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .app.is-home {
+    grid-template-columns: var(--sidebar-left) minmax(0, 1fr);
+  }
+
+  .app.is-home.is-left-collapsed {
+    grid-template-columns: 0 minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 1023px) {
+  .app.is-home .mobile-palette-btn {
+    display: none;
+  }
+
+  .home-title {
+    font-size: 33px;
+  }
+
+  .home-sheet-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ── Empty state ───────────────────────────────────────────────────────── */
 
 .empty-state {

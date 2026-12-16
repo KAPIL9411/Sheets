@@ -11,6 +11,7 @@ No build step, no framework, no paid services, no credit card.
 
 ## What is included
 
+- Opens on a **Practice Desk** chooser that asks *What do you want to practice today?* and lists every subject, chapter and sheet instead of auto-starting a question. Pick a sheet to begin at the first unanswered question.
 - Three-column desktop workspace: **250px** sheet/filter sidebar, a centred **760px** practice column, and a **260px** progress/palette sidebar. The left sheet library can be collapsed with the panel button next to the breadcrumb; the choice is remembered.
 - Mobile layout with the sidebars as slide-in drawers.
 - Multi-level hierarchy: Subject → Chapter → Sheet → Sub-topic/Class → Question.

@@ -93,6 +93,7 @@
     progress: Object.create(null),
     activeSheetId: null,
     activeQuestionId: null,
+    practicing: false,
     topic: "All",
     status: "all",
     expanded: new Set(),
@@ -1210,19 +1211,33 @@
     setActiveQuestion(filtered[nextIndex].id, { scrollTop: true });
   }
 
+  function firstQuestionToStart(sheet) {
+    if (!sheet || sheet.questions.length === 0) return null;
+    const saved = sheet.questions.find((question) => question.id === state.activeQuestionId);
+    if (state.activeSheetId === sheet.sheetId && saved) return saved;
+    const unsolved = sheet.questions.find((question) => {
+      const record = state.progress[question.id];
+      return !record || record.status === "unsolved";
+    });
+    return unsolved || sheet.questions[0];
+  }
+
   function switchSheet(sheetId) {
     const sheet = getSheet(sheetId);
     if (!sheet) return;
-    const changed = sheetId !== state.activeSheetId;
+    const changed = !state.practicing || sheetId !== state.activeSheetId;
     if (changed) queueCurrentTime();
+    state.practicing = true;
     state.activeSheetId = sheetId;
     if (changed) {
       state.topic = "All";
       state.status = "all";
       state.noteOpen = false;
-      state.activeQuestionId = sheet.questions.length ? sheet.questions[0].id : null;
+      const target = firstQuestionToStart(sheet);
+      state.activeQuestionId = target ? target.id : null;
     } else if (!sheet.questions.some((question) => question.id === state.activeQuestionId)) {
-      state.activeQuestionId = sheet.questions.length ? sheet.questions[0].id : null;
+      const target = firstQuestionToStart(sheet);
+      state.activeQuestionId = target ? target.id : null;
     }
     const key = chapterKeyFor(sheet.subject, sheet.chapterId);
     if (!state.expanded.has(key)) state.expanded.add(key);
@@ -1606,20 +1621,8 @@
 
   function ensureValidSelection() {
     let changed = false;
-    const sheet = getActiveSheet();
 
-    if (!sheet && state.sheets.length > 0) {
-      const first = state.sheets[0];
-      state.activeSheetId = first.sheetId;
-      state.activeQuestionId = first.questions.length ? first.questions[0].id : null;
-      state.topic = "All";
-      state.status = "all";
-      state.noteOpen = false;
-      state.expanded.add(chapterKeyFor(first.subject, first.chapterId));
-      return true;
-    }
-
-    if (!sheet) {
+    if (!state.practicing) {
       if (state.activeSheetId !== null || state.activeQuestionId !== null) {
         state.activeSheetId = null;
         state.activeQuestionId = null;
@@ -1637,8 +1640,20 @@
       return changed;
     }
 
+    const sheet = getActiveSheet();
+    if (!sheet) {
+      state.practicing = false;
+      state.activeSheetId = null;
+      state.activeQuestionId = null;
+      state.topic = "All";
+      state.status = "all";
+      state.noteOpen = false;
+      return true;
+    }
+
     if (!state.activeQuestionId || !sheet.questions.some((question) => question.id === state.activeQuestionId)) {
-      state.activeQuestionId = sheet.questions.length ? sheet.questions[0].id : null;
+      const target = firstQuestionToStart(sheet);
+      state.activeQuestionId = target ? target.id : null;
       state.noteOpen = false;
       changed = true;
     }
@@ -2025,6 +2040,7 @@
       state.customSheets = nextCustom;
       setSheets(mergeSheets(getBaseSheets(), state.customSheets));
       state.expanded.add(chapterKeyFor(imported.subject, imported.chapterId));
+      state.practicing = true;
       state.activeSheetId = imported.sheetId;
       state.activeQuestionId = imported.questions[0].id;
       state.topic = "All";
@@ -2141,8 +2157,8 @@
 
   function renderBreadcrumb() {
     const sheet = getActiveSheet();
-    if (!sheet) {
-      els.breadcrumb.innerHTML = "";
+    if (!state.practicing || !sheet) {
+      els.breadcrumb.innerHTML = '<span class="breadcrumb-seg breadcrumb-seg--current">Practice Home</span>';
       return;
     }
     const question = getActiveQuestion();
@@ -2254,7 +2270,81 @@
 
   // ── Rendering: question arena ──────────────────────────────────────────
 
+  function renderHome() {
+    if (state.sheets.length === 0) {
+      els.arenaInner.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-kicker">Sheet Library</div>
+          <h1 class="empty-title">No sheets yet.</h1>
+          <p class="empty-text">Import a Sheet JSON file from the sidebar to start practising.</p>
+        </div>`;
+      return;
+    }
+
+    let chapterCount = 0;
+    let sheetCount = 0;
+    let questionCount = 0;
+    let answeredCount = 0;
+
+    const subjectHtml = state.hierarchy.map((subject) => {
+      const chapterHtml = subject.chapters.map((chapter) => {
+        let chapterQuestions = 0;
+        let chapterAnswered = 0;
+        const sheetHtml = chapter.sheets.map((sheet) => {
+          const stats = computeStats(sheet.questions);
+          chapterQuestions += stats.total;
+          chapterAnswered += stats.answered;
+          sheetCount += 1;
+          const complete = stats.total > 0 && stats.answered === stats.total;
+          const started = stats.answered > 0;
+          const label = complete ? "Review" : started ? "Continue" : "Start";
+          return `<button type="button" class="home-sheet${complete ? " is-complete" : ""}" data-home-sheet="${esc(sheet.sheetId)}" title="${esc(`${label} ${sheet.sheetName}`)}">
+            <span class="home-sheet-main">
+              <span class="home-sheet-name">${esc(sheet.sheetName)}</span>
+              <span class="home-sheet-meta">${stats.answered} of ${stats.total} answered</span>
+            </span>
+            <span class="home-sheet-action">${label}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span>
+          </button>`;
+        }).join("");
+        chapterCount += 1;
+        questionCount += chapterQuestions;
+        answeredCount += chapterAnswered;
+        return `<section class="home-chapter" aria-label="${esc(chapter.name)}">
+          <div class="home-chapter-head">
+            <h2 class="home-chapter-name">${esc(chapter.name)}</h2>
+            <span class="home-chapter-meta">${chapter.sheets.length} ${chapter.sheets.length === 1 ? "sheet" : "sheets"} · ${chapterQuestions} ${chapterQuestions === 1 ? "question" : "questions"} · ${chapterAnswered} answered</span>
+          </div>
+          <div class="home-sheet-grid">${sheetHtml}</div>
+        </section>`;
+      }).join("");
+      return `<div class="home-subject">
+        <div class="home-subject-label">${esc(subject.name)}</div>
+        ${chapterHtml}
+      </div>`;
+    }).join("");
+
+    els.arenaInner.innerHTML = `
+      <div class="home">
+        <header class="home-head">
+          <div class="home-kicker">Practice Desk</div>
+          <h1 class="home-title">What do you want to practice today?</h1>
+          <p class="home-text">Pick a chapter and a sheet to begin. Your progress is saved automatically.</p>
+          <div class="home-summary" aria-label="Library summary">
+            <span><strong>${chapterCount}</strong> ${chapterCount === 1 ? "chapter" : "chapters"}</span>
+            <span><strong>${sheetCount}</strong> ${sheetCount === 1 ? "sheet" : "sheets"}</span>
+            <span><strong>${questionCount}</strong> ${questionCount === 1 ? "question" : "questions"}</span>
+            <span><strong>${answeredCount}</strong> answered</span>
+          </div>
+        </header>
+        ${subjectHtml}
+      </div>`;
+  }
+
   function renderQuestion() {
+    if (!state.practicing || !getActiveSheet()) {
+      renderHome();
+      return;
+    }
     const sheet = getActiveSheet();
     const filterActive = state.topic !== "All" || state.status !== "all";
 
@@ -2403,6 +2493,7 @@
 
   function renderAll(options = {}) {
     const previousScroll = els.arenaScroll.scrollTop;
+    els.app.classList.toggle("is-home", !state.practicing);
     renderSidebar();
     renderBreadcrumb();
     renderMobileBar();
@@ -2557,6 +2648,13 @@
   function onArenaClick(event) {
     const target = eventElement(event);
     if (!target) return;
+
+    const homeSheet = target.closest("[data-home-sheet]");
+    if (homeSheet && els.arenaInner.contains(homeSheet)) {
+      if (event.detail > 0) homeSheet.blur();
+      switchSheet(homeSheet.getAttribute("data-home-sheet"));
+      return;
+    }
 
     const optionButton = target.closest("[data-option-index]");
     if (optionButton && els.arenaInner.contains(optionButton)) {
@@ -2789,17 +2887,10 @@
       state.expanded = new Set(chapterKeys);
     }
 
-    let sheet = getSheet(settings.currentSheetId);
-    if (!sheet && state.sheets.length > 0) sheet = state.sheets[0];
-    if (sheet) {
-      state.activeSheetId = sheet.sheetId;
-      state.expanded.add(chapterKeyFor(sheet.subject, sheet.chapterId));
-      const savedQuestion = sheet.questions.find((question) => question.id === settings.currentQuestionId);
-      state.activeQuestionId = savedQuestion
-        ? savedQuestion.id
-        : sheet.questions.length > 0 ? sheet.questions[0].id : null;
-    }
-
+    // Always open on the practice chooser. No sheet starts until the user picks one.
+    state.practicing = false;
+    state.activeSheetId = null;
+    state.activeQuestionId = null;
     state.topic = "All";
     state.status = "all";
     state.noteOpen = false;
