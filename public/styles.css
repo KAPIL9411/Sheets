@@ -494,6 +494,41 @@ kbd {
   display: none;
 }
 
+.sheet-row {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.sheet-row .sheet-item {
+  flex: 1;
+  min-width: 0;
+}
+
+.sheet-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  min-height: 30px;
+  border-radius: 3px;
+  color: var(--text-3);
+  opacity: 0.7;
+  transition: background 0.14s var(--ease), color 0.14s var(--ease), opacity 0.14s var(--ease);
+}
+
+.sheet-delete svg {
+  width: 14px;
+  height: 14px;
+}
+
+.sheet-delete:hover {
+  background: var(--surface);
+  color: var(--wrong-text);
+  opacity: 1;
+}
+
 .sheet-item {
   position: relative;
   display: flex;
@@ -1908,6 +1943,135 @@ kbd {
   background: transparent;
 }
 
+/* ── Secret code dialog ────────────────────────────────────────────────── */
+
+.code-dialog {
+  width: min(360px, calc(100vw - 32px));
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: none;
+}
+
+.code-dialog::backdrop {
+  background: var(--scrim);
+}
+
+.code-dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 18px 16px;
+}
+
+.code-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.code-dialog-lock {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--canvas);
+  color: var(--accent-text);
+}
+
+.code-dialog-lock svg {
+  width: 15px;
+  height: 15px;
+}
+
+.code-dialog h2 {
+  font-family: var(--font-head);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.code-dialog-text {
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.code-input {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: var(--canvas);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 14px;
+  letter-spacing: 0.04em;
+}
+
+.code-input:focus {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 1px;
+}
+
+.code-dialog-error {
+  color: var(--wrong-text);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.code-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.code-btn {
+  min-height: 32px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  transition: background 0.14s var(--ease), border-color 0.14s var(--ease), color 0.14s var(--ease);
+}
+
+.code-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.code-btn--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.code-btn--primary:hover {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+  color: var(--accent-ink);
+}
+
+.code-btn:disabled {
+  opacity: 0.6;
+}
+
 /* ── Toast ─────────────────────────────────────────────────────────────── */
 
 .toast {
@@ -2274,6 +2438,12 @@ kbd {
 }
 
 /* ── Reduced motion ────────────────────────────────────────────────────── */
+
+@media (max-width: 1023px) {
+  .sheet-delete {
+    opacity: 0.85;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *,

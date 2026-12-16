@@ -1,9 +1,14 @@
 /**
  * Cloudflare Pages Function: /api/sheets
  *
- * GET  /api/sheets             Pull the shared sheet library from D1.
- * POST /api/sheets { sheet }   Validate and upsert one sheet, replacing its
- *                              old questions. The latest import wins.
+ * GET    /api/sheets               Pull the shared sheet library from D1.
+ * POST   /api/sheets { sheet }     Validate and upsert one sheet, replacing its
+ *                                  old questions. The latest import wins.
+ * POST   /api/sheets { action: "verify" }  Check the secret code only.
+ * DELETE /api/sheets?sheetId=...   Delete one sheet and its questions.
+ *
+ * POST and DELETE need the secret code in the X-Sheets-Code header. It must
+ * match the SHEETS_ADMIN_CODE secret on the Pages project.
  *
  * Sheets are stored as one metadata row plus one row per question so a large
  * sheet never hits D1's 2 MB single-row limit.
@@ -33,6 +38,35 @@ function fail(status, code, message, extra = {}) {
 
 function hasDatabase(env) {
   return Boolean(env && env.DB && typeof env.DB.prepare === "function");
+}
+
+async function safeEqual(a, b) {
+  const encoder = new TextEncoder();
+  const [left, right] = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(a)),
+    crypto.subtle.digest("SHA-256", encoder.encode(b)),
+  ]);
+  const leftBytes = new Uint8Array(left);
+  const rightBytes = new Uint8Array(right);
+  let diff = 0;
+  for (let index = 0; index < leftBytes.length; index += 1) diff |= leftBytes[index] ^ rightBytes[index];
+  return diff === 0;
+}
+
+async function checkSheetCode(request, env) {
+  const expected = typeof env.SHEETS_ADMIN_CODE === "string" ? env.SHEETS_ADMIN_CODE.trim() : "";
+  if (!expected) {
+    return fail(
+      503,
+      "code_not_configured",
+      "The sheet secret code is not set on the server. Set the SHEETS_ADMIN_CODE secret for this Pages project."
+    );
+  }
+  const provided = (request.headers.get("x-sheets-code") || "").trim();
+  if (!provided || !(await safeEqual(provided, expected))) {
+    return fail(401, "invalid_code", "The secret code is not correct.");
+  }
+  return null;
 }
 
 function requireText(value, label, maxLength) {
@@ -197,6 +231,9 @@ export async function onRequestPost({ request, env }) {
     return fail(503, "db_not_configured", "The D1 binding DB is not configured for this Pages project.");
   }
 
+  const denied = await checkSheetCode(request, env);
+  if (denied) return denied;
+
   const declaredLength = Number(request.headers.get("content-length") || 0);
   if (declaredLength > MAX_BODY_BYTES) {
     return fail(413, "payload_too_large", "The sheet JSON is larger than 2 MB.");
@@ -210,6 +247,10 @@ export async function onRequestPost({ request, env }) {
   }
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return fail(400, "invalid_body", "The request body must be a JSON object with a sheet field.");
+  }
+
+  if (body.action === "verify") {
+    return json({ ok: true, verified: true, serverTime: new Date().toISOString() });
   }
 
   let sheet;
@@ -272,6 +313,36 @@ export async function onRequestPost({ request, env }) {
 
     await env.DB.batch(statements);
     return json({ ok: true, sheet, updatedAt: now, serverTime: now });
+  } catch (error) {
+    return databaseError(error);
+  }
+}
+
+export async function onRequestDelete({ request, env }) {
+  if (!hasDatabase(env)) {
+    return fail(503, "db_not_configured", "The D1 binding DB is not configured for this Pages project.");
+  }
+
+  const denied = await checkSheetCode(request, env);
+  if (denied) return denied;
+
+  const url = new URL(request.url);
+  const sheetId = (url.searchParams.get("sheetId") || "").trim();
+  if (!sheetId || sheetId.length > 120) {
+    return fail(400, "invalid_sheet_id", "sheetId is required and must be 120 characters or fewer.");
+  }
+
+  try {
+    const results = await env.DB.batch([
+      env.DB.prepare("DELETE FROM sheet_questions WHERE sheet_id = ?").bind(sheetId),
+      env.DB.prepare("DELETE FROM sheets WHERE sheet_id = ?").bind(sheetId),
+    ]);
+    const removedSheets = Number((results[1] && results[1].meta && results[1].meta.changes) || 0);
+    if (!removedSheets) {
+      return fail(404, "sheet_not_found", "That sheet is not in the cloud library.");
+    }
+    const deletedQuestions = Number((results[0] && results[0].meta && results[0].meta.changes) || 0);
+    return json({ ok: true, sheetId, deletedQuestions, serverTime: new Date().toISOString() });
   } catch (error) {
     return databaseError(error);
   }

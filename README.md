@@ -82,7 +82,23 @@ curl https://sheetspractice.pages.dev/api/health
 
 When the cursor is in a form field, shortcuts are ignored. `Enter` on a focused button activates that button as usual. `Esc` closes an open mobile drawer.
 
-## Sheet JSON import
+## Sheet JSON import and deletion
+
+Importing and deleting need a secret code. Set it once as a Cloudflare Pages secret for the project:
+
+```bash
+npx wrangler pages secret put SHEETS_ADMIN_CODE --project-name sheetspractice
+```
+
+For local development, put the same value in `.dev.vars`:
+
+```text
+SHEETS_ADMIN_CODE=your-secret-code
+```
+
+`.dev.vars` is ignored by git. The secret stays on the server and is never sent in the page code. Without a matching code, `POST /api/sheets` and `DELETE /api/sheets` return `401 invalid_code`. Reading sheets (`GET /api/sheets`) stays public.
+
+In the app, click **Import Sheet JSON** or the trash icon next to a sheet. A dialog asks for the secret code. The code is checked on the server first and is kept only in this browser tab's `sessionStorage` until the tab closes. Use the trash icon to delete a sheet from the cloud library; the sheet is removed for every visitor on the next load.
 
 Import from the left sidebar. Maximum file size is 2 MB and a sheet can hold up to 500 questions. A sheet with an existing `sheetId` is replaced; otherwise it is added under its subject and chapter. Question IDs must be unique across all sheets.
 
@@ -117,7 +133,7 @@ Rules:
 - `qNo` is ignored on import. Numbering is always reassigned in array order as `1..N`, so sheets cannot collide.
 - Text supports two small helpers: `\frac{a}{b}` for a stacked fraction (write `\\frac` inside JSON) and `**bold**`. All other text is escaped.
 
-Imported sheets are saved to Cloudflare D1 through `/api/sheets` and loaded on every visit from any browser. A local copy is kept under `ssc-custom-sheets-v1` for instant loading and offline imports; pending uploads retry automatically. The built-in library (`public/data/sheets.js`) starts empty, so the sidebar shows the empty state until the first sheet is imported.
+Imported sheets are saved to Cloudflare D1 through `/api/sheets` and loaded on every visit from any browser. A local copy is kept under `ssc-custom-sheets-v1` for instant loading; pending uploads retry automatically once the secret code is available in the tab. The built-in library (`public/data/sheets.js`) starts empty, so the sidebar shows the empty state until the first sheet is imported.
 
 ### Adding chapterwise sheets
 
@@ -180,7 +196,7 @@ Progress sync uses an anonymous random ID stored in this browser (`ssc-sync-clie
 - Importing a sheet updates the local UI first, then saves it to D1. The toast confirms `Saved to cloud.` If the upload fails, the sheet stays in this browser, is marked pending, and retries with backoff, on the next visit, when back online, or from **Cloud Sync**.
 - Importing an existing `sheetId` replaces its sheet name, chapter and questions in D1. Question IDs must be unique across all sheets; the API rejects a duplicate with `409 question_id_conflict`.
 - Each question is stored as its own row, so a large sheet does not hit D1's 2 MB single-row limit. The existing 2 MB import file limit still applies.
-- The sheet API has no login, like the progress sync API. Anyone who can open the site can import or replace sheets. Use Cloudflare Access if you need to restrict who can edit the library.
+- Reading sheets is public. Importing, replacing and deleting sheets need the `SHEETS_ADMIN_CODE` secret code. Change the secret with `npx wrangler pages secret put SHEETS_ADMIN_CODE --project-name sheetspractice` and deploy again if needed.
 - Clearing browser site data does not remove cloud sheets. They load again from D1 on the next visit.
 
 ### API summary
@@ -191,7 +207,8 @@ Progress sync uses an anonymous random ID stored in this browser (`ssc-sync-clie
 | `GET` | `/api/sync?clientId=...` | Returns all saved progress rows for one sync ID. |
 | `POST` | `/api/sync` | Upserts `{ "clientId": "...", "changes": [ ... ] }`, 1–100 changes. |
 | `GET` | `/api/sheets` | Returns the shared imported sheet library from D1. |
-| `POST` | `/api/sheets` | Validates and upserts `{ "sheet": { ... } }`, replacing that sheet's questions. |
+| `POST` | `/api/sheets` | With `X-Sheets-Code`: validates and upserts `{ "sheet": { ... } }`, replacing that sheet's questions. `{ "action": "verify" }` checks the code only. |
+| `DELETE` | `/api/sheets?sheetId=...` | With `X-Sheets-Code`: removes one sheet and its questions from D1. |
 
 `clientId` must be 8–64 characters from `A-Z a-z 0-9 _ -`. Request bodies are limited to 256 KB.
 
@@ -199,7 +216,7 @@ Progress sync uses an anonymous random ID stored in this browser (`ssc-sync-clie
 
 ```text
 functions/api/sync.js    GET pull + POST batched upsert, validation, last-write-wins
-functions/api/sheets.js  GET shared sheet library + POST validate/upsert one sheet
+functions/api/sheets.js  GET shared sheet library + POST upsert + DELETE (code protected)
 functions/api/health.js  D1 health check
 public/index.html        App shell
 public/styles.css        Editorial dark/light design system and responsive layout

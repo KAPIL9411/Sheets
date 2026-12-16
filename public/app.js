@@ -32,6 +32,8 @@
   const MAX_QUESTIONS = 500;
   const MAX_TIME_SEC = 86400;
   const CLIENT_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
+  const SHEET_CODE_SESSION_KEY = "ssc-sheet-code-v1";
+  let sheetCode = "";
 
   const $ = (id) => document.getElementById(id);
   const els = {
@@ -63,6 +65,14 @@
     toggleLeftBtn: $("toggleLeftBtn"),
     importBtn: $("importBtn"),
     importFile: $("importFile"),
+    codeDialog: $("codeDialog"),
+    codeForm: $("codeForm"),
+    codeTitle: $("codeDialogTitle"),
+    codeText: $("codeDialogText"),
+    codeInput: $("codeInput"),
+    codeError: $("codeError"),
+    codeCancelBtn: $("codeCancelBtn"),
+    codeSubmitBtn: $("codeSubmitBtn"),
     exportBtn: $("exportBtn"),
     syncBtn: $("syncBtn"),
     syncMeta: $("syncMeta"),
@@ -1110,7 +1120,7 @@
   function handleOnline() {
     state.sync.retryDelay = 15000;
     state.sheetsSync.retryDelay = 15000;
-    if (pendingSheetCount() > 0 || state.sheetsSync.available === false) {
+    if ((pendingSheetCount() > 0 && sheetCode) || state.sheetsSync.available === false) {
       syncSheetsFromCloud({ pull: true, reason: "online" });
     }
     if (state.sync.available === false) {
@@ -1456,6 +1466,119 @@
 
   // ── Cloud sheet library (D1-backed, shared across browsers) ────────────
 
+  function loadSheetCode() {
+    try {
+      return sessionStorage.getItem(SHEET_CODE_SESSION_KEY) || "";
+    } catch (error) {
+      return "";
+    }
+  }
+
+  function saveSheetCode(code) {
+    sheetCode = typeof code === "string" ? code : "";
+    try {
+      if (sheetCode) sessionStorage.setItem(SHEET_CODE_SESSION_KEY, sheetCode);
+      else sessionStorage.removeItem(SHEET_CODE_SESSION_KEY);
+    } catch (error) {
+      /* Session storage can be blocked; the code stays in memory for this tab. */
+    }
+  }
+
+  function sheetCodeHeaders(extra) {
+    const headers = Object.assign({ Accept: "application/json" }, extra || {});
+    if (sheetCode) headers["X-Sheets-Code"] = sheetCode;
+    return headers;
+  }
+
+  async function verifySheetCode(code) {
+    if (!code) return { ok: false, message: "Enter the secret code." };
+    let response;
+    try {
+      response = await fetch("/api/sheets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json", "X-Sheets-Code": code },
+        body: JSON.stringify({ action: "verify" }),
+      });
+    } catch (error) {
+      return { ok: false, network: true, message: "Could not reach the server to check the secret code." };
+    }
+    const data = await readJsonSafe(response);
+    if (response.ok) return { ok: true };
+    if (response.status === 401) {
+      return { ok: false, invalid: true, message: (data && data.message) || "The secret code is not correct." };
+    }
+    if (isUnavailableResponse(response.status, data)) {
+      return { ok: false, message: (data && data.message) || "Cloud sheet storage is not set up yet." };
+    }
+    return { ok: false, message: (data && data.message) || "The secret code could not be checked right now." };
+  }
+
+  let codeDialogResolve = null;
+
+  function showCodeError(message) {
+    els.codeError.textContent = message || "";
+    els.codeError.hidden = !message;
+  }
+
+  function closeCodeDialog(result) {
+    const resolve = codeDialogResolve;
+    codeDialogResolve = null;
+    if (els.codeDialog.open) els.codeDialog.close();
+    if (resolve) resolve(result);
+  }
+
+  function openCodeDialog(options = {}) {
+    if (codeDialogResolve) closeCodeDialog(null);
+    els.codeTitle.textContent = options.title || "Secret Code";
+    els.codeText.textContent = options.text || "Enter the secret code to manage sheets.";
+    els.codeSubmitBtn.textContent = options.submitLabel || "Unlock";
+    els.codeSubmitBtn.disabled = false;
+    els.codeInput.value = "";
+    showCodeError("");
+    return new Promise((resolve) => {
+      codeDialogResolve = resolve;
+      if (typeof els.codeDialog.showModal === "function") els.codeDialog.showModal();
+      else els.codeDialog.setAttribute("open", "");
+      window.setTimeout(() => els.codeInput.focus(), 0);
+    });
+  }
+
+  async function requestSheetCode(options = {}) {
+    if (sheetCode) {
+      const cached = await verifySheetCode(sheetCode);
+      if (cached.ok) return sheetCode;
+      saveSheetCode("");
+      if (cached.network) {
+        showToast("Connect to the internet to check the secret code.", 4600);
+        return null;
+      }
+    }
+    const entered = await openCodeDialog(options);
+    return typeof entered === "string" && entered ? entered : null;
+  }
+
+  async function onCodeFormSubmit(event) {
+    event.preventDefault();
+    const code = els.codeInput.value.trim();
+    if (!code) {
+      showCodeError("Enter the secret code.");
+      els.codeInput.focus();
+      return;
+    }
+    els.codeSubmitBtn.disabled = true;
+    els.codeSubmitBtn.textContent = "Checking…";
+    const result = await verifySheetCode(code);
+    if (!result.ok) {
+      els.codeSubmitBtn.disabled = false;
+      els.codeSubmitBtn.textContent = "Unlock";
+      showCodeError(result.message);
+      els.codeInput.select();
+      return;
+    }
+    saveSheetCode(code);
+    closeCodeDialog(code);
+  }
+
   function loadPendingSheetIds() {
     const raw = readJSON(STORAGE.sheetsPending, []);
     const ids = new Set();
@@ -1634,8 +1757,9 @@
             }
             for (const localSheet of state.customSheets) {
               if (remoteIds.has(localSheet.sheetId)) continue;
-              next.push(localSheet);
-              pending.add(localSheet.sheetId);
+              // Keep a local import that has not reached the server yet. Any other
+              // local sheet was deleted from the cloud library, so drop the stale copy.
+              if (pending.has(localSheet.sheetId)) next.push(localSheet);
             }
             savePendingSheetIds(pending);
             applyCustomSheets(next);
@@ -1643,6 +1767,11 @@
             state.sheetsSync.available = true;
           }
         }
+      }
+
+      if (!errorMsg && pendingSheetCount() > 0 && !sheetCode) {
+        retryable = false;
+        errorMsg = "Enter the secret code to save sheets to cloud.";
       }
 
       while (!errorMsg && pendingSheetCount() > 0) {
@@ -1659,7 +1788,7 @@
         try {
           response = await fetch("/api/sheets", {
             method: "POST",
-            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            headers: sheetCodeHeaders({ "Content-Type": "application/json" }),
             body: JSON.stringify({ sheet }),
           });
         } catch (error) {
@@ -1669,7 +1798,11 @@
 
         const data = await readJsonSafe(response);
         if (!response.ok) {
-          if (isUnavailableResponse(response.status, data)) {
+          if (response.status === 401) {
+            saveSheetCode("");
+            retryable = false;
+            errorMsg = (data && data.message) || "The secret code is not correct.";
+          } else if (isUnavailableResponse(response.status, data)) {
             unavailable = true;
             retryable = false;
             state.sheetsSync.available = false;
@@ -1782,9 +1915,74 @@
     }
   }
 
+  async function deleteSheetFromCloud(sheetId) {
+    const sheet = state.customSheets.find((item) => item.sheetId === sheetId);
+    if (!sheet) {
+      showToast("That sheet is not stored in the cloud library.", 4200);
+      return;
+    }
+    if (!navigator.onLine) {
+      showToast("Connect to the internet to delete a cloud sheet.", 4600);
+      return;
+    }
+
+    const code = await requestSheetCode({
+      title: "Secret Code",
+      text: `Enter the secret code to delete “${sheet.sheetName}”.`,
+      submitLabel: "Unlock delete",
+    });
+    if (!code) return;
+
+    let confirmed = false;
+    try {
+      confirmed = window.confirm(`Delete “${sheet.sheetName}” from the cloud library? This removes it for every visitor.`);
+    } catch (error) {
+      confirmed = false;
+    }
+    if (!confirmed) return;
+
+    let response;
+    try {
+      response = await fetch(`/api/sheets?sheetId=${encodeURIComponent(sheetId)}`, {
+        method: "DELETE",
+        headers: sheetCodeHeaders(),
+      });
+    } catch (error) {
+      showToast("Could not reach cloud sheet storage. Try again.", 4600);
+      return;
+    }
+
+    const data = await readJsonSafe(response);
+    if (response.status === 401) {
+      saveSheetCode("");
+      showToast("The secret code is not correct. Try again.", 4600);
+      return;
+    }
+    if (!response.ok && response.status !== 404) {
+      showToast((data && data.message) || "Could not delete the sheet from cloud.", 5200);
+      return;
+    }
+
+    const pending = loadPendingSheetIds();
+    pending.delete(sheetId);
+    savePendingSheetIds(pending);
+    applyCustomSheets(state.customSheets.filter((item) => item.sheetId !== sheetId));
+    const message = response.status === 404
+      ? `“${sheet.sheetName}” was already removed from cloud.`
+      : `Deleted “${sheet.sheetName}” from cloud.`;
+    showToast(message, 4400);
+    announce(message);
+  }
+
   // ── Import sheet JSON / export progress JSON ───────────────────────────
 
-  function handleImportClick() {
+  async function handleImportClick() {
+    const code = await requestSheetCode({
+      title: "Secret Code",
+      text: "Enter the secret code to import sheet JSON.",
+      submitLabel: "Unlock import",
+    });
+    if (!code) return;
     els.importFile.value = "";
     els.importFile.click();
   }
@@ -1907,10 +2105,15 @@
             const stats = computeStats(sheet.questions);
             const active = sheet.sheetId === activeId;
             const complete = stats.total > 0 && stats.answered === stats.total;
+            html.push('<div class="sheet-row">');
             html.push(`<button type="button" class="sheet-item${active ? " is-active" : ""}" data-sheet-id="${esc(sheet.sheetId)}"${active ? ' aria-current="true"' : ""} title="${esc(sheet.sheetName)}">`);
             html.push(`<span class="sheet-name">${esc(sheet.sheetName)}</span>`);
             html.push(`<span class="sheet-badge${complete ? " is-complete" : ""}" title="${stats.answered} of ${stats.total} answered">${stats.answered}/${stats.total}</span>`);
             html.push('</button>');
+            html.push(`<button type="button" class="sheet-delete" data-delete-sheet="${esc(sheet.sheetId)}" aria-label="Delete ${esc(sheet.sheetName)}" title="Delete sheet (secret code required)">`);
+            html.push('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M7 7l1 12a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1l1-12M10 11v6M14 11v6"/></svg>');
+            html.push('</button>');
+            html.push('</div>');
           }
           html.push('</div>');
           chapterIndex += 1;
@@ -2325,6 +2528,13 @@
       return;
     }
 
+    const deleteButton = target.closest("[data-delete-sheet]");
+    if (deleteButton && els.chapterList.contains(deleteButton)) {
+      if (event.detail > 0) deleteButton.blur();
+      deleteSheetFromCloud(deleteButton.getAttribute("data-delete-sheet"));
+      return;
+    }
+
     const sheetButton = target.closest("[data-sheet-id]");
     if (sheetButton && els.chapterList.contains(sheetButton)) {
       switchSheet(sheetButton.getAttribute("data-sheet-id"));
@@ -2514,6 +2724,12 @@
     bindClick(els.syncBtn, manualCloudSync);
 
     els.importFile.addEventListener("change", onImportFileSelected);
+    els.codeForm.addEventListener("submit", onCodeFormSubmit);
+    els.codeCancelBtn.addEventListener("click", () => closeCodeDialog(null));
+    els.codeDialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      closeCodeDialog(null);
+    });
     els.chapterList.addEventListener("click", onChapterListClick);
     els.statusTabs.addEventListener("click", onStatusClick);
     els.arenaInner.addEventListener("click", onArenaClick);
@@ -2550,6 +2766,7 @@
     state.language = settings.language;
     state.leftCollapsed = settings.leftCollapsed;
     state.timedPractice = settings.timedPractice;
+    sheetCode = loadSheetCode();
     state.customSheets = loadCustomSheets();
     setSheets(mergeSheets(getBaseSheets(), state.customSheets));
     state.progress = loadProgress();
