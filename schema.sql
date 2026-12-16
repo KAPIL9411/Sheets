@@ -1,4 +1,49 @@
--- SSC Maths progress sync: one row per anonymous sync client and question.
+-- Google accounts that signed in through /api/auth/google.
+CREATE TABLE IF NOT EXISTS users (
+  user_id TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  name TEXT NOT NULL DEFAULT '',
+  picture TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+-- Server-side sign-in sessions. Only a SHA-256 hash of the cookie token is stored.
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_sessions_user
+  ON sessions (user_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_expires
+  ON sessions (expires_at);
+
+-- Progress saved to each Google account: one row per user and question.
+CREATE TABLE IF NOT EXISTS user_progress (
+  user_id TEXT NOT NULL,
+  question_id TEXT NOT NULL,
+  sheet_id TEXT NOT NULL,
+  chapter_id TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('unsolved', 'right', 'wrong')),
+  selected_option INTEGER,
+  is_hard INTEGER NOT NULL DEFAULT 0 CHECK (is_hard IN (0, 1)),
+  is_bookmarked INTEGER NOT NULL DEFAULT 0 CHECK (is_bookmarked IN (0, 1)),
+  time_spent_sec INTEGER NOT NULL DEFAULT 0,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  last_attempted_at TEXT,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, question_id),
+  FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_progress_user_updated
+  ON user_progress (user_id, updated_at);
+
+-- Legacy anonymous sync table from before Google sign-in. Kept so old data is not dropped.
 CREATE TABLE IF NOT EXISTS progress (
   client_id TEXT NOT NULL,
   question_id TEXT NOT NULL,

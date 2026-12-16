@@ -67,6 +67,21 @@
       </div>
 
       <div class="sidebar-footer">
+        <section class="account-card" aria-label="Google account">
+          <div class="account-signed-out" id="accountSignedOut">
+            <div class="account-kicker">Cloud Backup</div>
+            <p class="account-text" id="accountText">Checking Google sign-in…</p>
+            <div class="google-signin-slot" id="googleSignInSlot"></div>
+          </div>
+          <div class="account-signed-in" id="accountSignedIn" hidden>
+            <img class="account-avatar" id="accountAvatar" alt="" width="32" height="32" referrerpolicy="no-referrer" hidden>
+            <div class="account-identity">
+              <span class="account-name" id="accountName"></span>
+              <span class="account-email" id="accountEmail"></span>
+            </div>
+            <button type="button" class="account-signout" id="signOutBtn" title="Sign out of Google on this device">Sign out</button>
+          </div>
+        </section>
         <input type="file" id="importFile" accept=".json,application/json" hidden>
         <button type="button" id="importBtn" class="side-action" title="Import a sheet JSON file (secret code required)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7.5 8.5 12 4l4.5 4.5M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4"/></svg>

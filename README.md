@@ -4,8 +4,9 @@ A quiet, keyboard-first practice desk for SSC Maths sheets. Built to run entirel
 
 - **Cloudflare Pages** for the static app (`public/`)
 - **Pages Functions** for `/api/sync` and `/api/health` (`functions/api/`)
-- **Cloudflare D1** for optional cloud backup (`schema.sql`)
-- **Browser `localStorage`** for progress, imported sheets, settings and the pending sync queue
+- **Cloudflare D1** for Google account progress and the shared sheet library (`schema.sql`)
+- **Google Sign-In** for account login, with progress keyed to your Google account in D1
+- **Browser `localStorage`** for offline progress cache, imported sheets, settings and the pending sync queue
 
 No build step, no framework, no paid services, no credit card.
 
@@ -19,7 +20,7 @@ No build step, no framework, no paid services, no credit card.
 - Empty sheet library by default, ready for your own chapterwise sheets through **Import Sheet JSON**.
 - Instant Right / Wrong feedback, a **Show Solution** button, per-question stopwatch, Hard and Bookmark tags.
 - Dark matte theme by default, with a crisp light theme toggle.
-- JSON sheet import saved to D1 and shared across devices, JSON progress export, and batched D1 progress sync.
+- Google sign-in with progress saved to D1 per account, JSON sheet import shared across devices, JSON progress export, and batched cloud sync.
 - Keyboard shortcuts for answering, moving, tagging, solutions and language.
 
 ## Run locally
@@ -32,7 +33,15 @@ npm run db:local
 npm run dev
 ```
 
-Open `http://localhost:8788`. `npm run db:local` creates the local D1 table in `.wrangler/state`; Wrangler starts Pages Functions and the D1 binding together.
+Open `http://localhost:8788`. `npm run db:local` creates the local D1 tables in `.wrangler/state`; Wrangler starts Pages Functions and the D1 binding together.
+
+To test Google sign-in locally, add your OAuth web client ID to `.dev.vars`:
+
+```text
+GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+```
+
+Add `http://localhost:8788` to the client's **Authorized JavaScript origins** in Google Cloud Console.
 
 ## Deploy to Cloudflare (free plan)
 
@@ -45,10 +54,11 @@ Open `http://localhost:8788`. `npm run db:local` creates the local D1 table in `
 
 2. Copy the printed `database_id` into `wrangler.toml`, replacing `REPLACE_WITH_YOUR_D1_DATABASE_ID`.
 
-3. Create the remote table and deploy:
+3. Create the remote tables, add your Google OAuth client ID, and deploy:
 
    ```bash
    npm run db:remote
+   npx wrangler pages secret put GOOGLE_CLIENT_ID --project-name sheetspractice
    npm run deploy
    ```
 
@@ -61,7 +71,31 @@ Useful checks:
 ```bash
 curl https://sheetspractice.pages.dev/api/health
 # {"ok":true,"db":true,"serverTime":"..."}
+curl https://sheetspractice.pages.dev/api/auth/me
+# {"ok":true,"authenticated":false,"configured":true,"clientId":"...","user":null}
 ```
+
+## Google sign-in setup
+
+Progress is saved to D1 only after you sign in with Google. The client ID is not a secret, but you still create your own OAuth client in Google Cloud Console:
+
+1. Open [Google Cloud Console](https://console.cloud.google.com/) and create or select a project.
+2. Configure **Google Auth Platform → Branding / OAuth consent screen**: choose **External**, set the app name and support email, and add your own Google account as a test user while the app is in testing mode.
+3. Open **Google Auth Platform → Clients → Create client** (or **APIs & Services → Credentials → Create credentials → OAuth client ID**).
+4. Choose **Web application** and add these **Authorized JavaScript origins**:
+   - `https://sheetspractice.pages.dev`
+   - `http://localhost:8788` (for local testing)
+5. Copy the generated **Client ID** (ends with `.apps.googleusercontent.com`). No client secret is needed.
+6. Store the client ID on Cloudflare Pages and deploy:
+
+   ```bash
+   npx wrangler pages secret put GOOGLE_CLIENT_ID --project-name sheetspractice
+   npm run deploy
+   ```
+
+7. For local development, put the same value in `.dev.vars` as `GOOGLE_CLIENT_ID=...`.
+
+When `GOOGLE_CLIENT_ID` is missing, the app stays in local-only mode and shows a setup note in the sidebar. The server checks the Google ID token signature, issuer, audience, expiry and verified email before creating a 30-day session cookie (`ssc_session`, HttpOnly, SameSite=Lax). Only a SHA-256 hash of the session token is stored in D1.
 
 ## Keyboard shortcuts
 
@@ -179,7 +213,9 @@ Every answer is written to `localStorage` before anything touches the network. T
 
 ### Cloud sync behaviour
 
-- The first visit makes **one** `GET /api/sync` request. There is no polling.
+- Cloud progress requires Google sign-in. The **Cloud Sync** button and the sidebar account card show `Sign in to sync` until you sign in.
+- After sign-in, local guest progress from this browser is uploaded to your Google account once, and progress saved on another device is pulled from D1. If a different Google account signs in on the same browser, the previous account's local cache is cleared first.
+- The first signed-in visit makes **one** `GET /api/sync` request. There is no polling.
 - Changes go into a per-question queue: a newer change for the same question replaces the older queued change.
 - The stopwatch writes locally every second, but only enters the cloud queue at a checkpoint: answering, tagging, resetting, leaving or switching the question, or hiding/closing the tab. Reading an unsolved question therefore does not create a request every second.
 - An automatic push runs **12 seconds after the first queued change**. Timer ticks and quick answers in that window join the same batch.
@@ -188,7 +224,7 @@ Every answer is written to `localStorage` before anything touches the network. T
 - `POST /api/sync` is last-write-wins per question using `updatedAt`; stale writes do not overwrite newer D1 rows. The client also merges remote records by the newest `updatedAt`.
 - The UI shows one of: `Synced HH:MM`, `N changes queued`, `Syncing…`, `Sync failed · retrying`, `Offline · saved locally`, or `Local only` when D1 is not configured.
 
-Progress sync uses an anonymous random ID stored in this browser (`ssc-sync-client-v1`). There is no login. Clearing site data generates a new ID, so export progress first if you want a portable backup. Do not put personal data in the sheet JSON sent to sync; only progress records are sent.
+Progress rows are stored in the `user_progress` table under the Google account's `sub` id. Signing out clears the local progress cache on that browser; signing in again loads your progress from D1. The legacy anonymous `progress` table is left in place so older data is not dropped. Do not put personal data in the sheet JSON; only progress records are sent by sync.
 
 ### Sheet cloud storage
 
@@ -205,18 +241,24 @@ Progress sync uses an anonymous random ID stored in this browser (`ssc-sync-clie
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/health` | Checks that the Function and `DB` binding respond. |
-| `GET` | `/api/sync?clientId=...` | Returns all saved progress rows for one sync ID. |
-| `POST` | `/api/sync` | Upserts `{ "clientId": "...", "changes": [ ... ] }`, 1–100 changes. |
+| `GET` | `/api/auth/me` | Returns Google sign-in config and the signed-in user, if any. |
+| `POST` | `/api/auth/google` | Verifies `{ "credential": "..." }` (Google ID token), creates a D1 session and sets the HttpOnly cookie. |
+| `POST` | `/api/auth/logout` | Deletes the session row and clears the cookie. |
+| `GET` | `/api/sync` | Returns all saved progress rows for the signed-in Google account. Requires the session cookie. |
+| `POST` | `/api/sync` | Upserts `{ "changes": [ ... ] }`, 1–100 changes, for the signed-in Google account. Requires the session cookie. |
 | `GET` | `/api/sheets` | Returns the shared imported sheet library from D1. |
 | `POST` | `/api/sheets` | With `X-Sheets-Code`: validates and upserts `{ "sheet": { ... } }`, replacing that sheet's questions. `{ "action": "verify" }` checks the code only. |
 | `DELETE` | `/api/sheets?sheetId=...` | With `X-Sheets-Code`: removes one sheet and its questions from D1. |
 
-`clientId` must be 8–64 characters from `A-Z a-z 0-9 _ -`. Request bodies are limited to 256 KB.
+`/api/sync` returns `401 unauthorized` without a valid session cookie. Request bodies are limited to 256 KB.
 
 ## Project layout
 
 ```text
-functions/api/sync.js    GET pull + POST batched upsert, validation, last-write-wins
+functions/api/sync.js    Authenticated GET pull + POST batched upsert, validation, last-write-wins
+functions/api/auth/       Google sign-in: /api/auth/me, /api/auth/google, /api/auth/logout
+functions/_lib/auth.js   Session cookie, hashing and D1 user lookup helpers
+functions/_lib/google.js Google ID token signature and claim verification
 functions/api/sheets.js  GET shared sheet library + POST upsert + DELETE (code protected)
 functions/api/health.js  D1 health check
 public/index.html        App shell

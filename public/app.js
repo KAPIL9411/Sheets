@@ -13,6 +13,7 @@
     queue: "ssc-sync-queue-v1",
     client: "ssc-sync-client-v1",
     lastSync: "ssc-sync-last-v1",
+    owner: "ssc-progress-owner-v1",
     theme: "ssc-theme-v1",
   };
 
@@ -76,7 +77,15 @@
     codeSubmitBtn: $("codeSubmitBtn"),
     exportBtn: $("exportBtn"),
     syncBtn: $("syncBtn"),
+    syncLabel: $("syncLabel"),
     syncMeta: $("syncMeta"),
+    accountSignedOut: $("accountSignedOut"),
+    accountSignedIn: $("accountSignedIn"),
+    accountText: $("accountText"),
+    accountAvatar: $("accountAvatar"),
+    accountName: $("accountName"),
+    accountEmail: $("accountEmail"),
+    signOutBtn: $("signOutBtn"),
     backBtn: $("backBtn"),
     nextBtn: $("nextBtn"),
     solutionBtn: $("solutionBtn"),
@@ -104,6 +113,15 @@
     timedPractice: false,
     drawer: null,
     drawerTrigger: null,
+    auth: {
+      user: null,
+      configured: null,
+      clientId: "",
+      ready: false,
+      checking: false,
+      signingIn: false,
+      googleClientInitialized: "",
+    },
     sync: {
       clientId: "",
       queue: Object.create(null),
@@ -765,6 +783,10 @@
 
   function noteQueueActivity() {
     const pending = queueCount();
+    if (!state.auth.user) {
+      refreshSyncUI();
+      return;
+    }
     if (pending === 0) {
       refreshSyncUI();
       return;
@@ -821,13 +843,33 @@
 
   function refreshSyncUI() {
     const pending = queueCount();
-    els.syncBtn.dataset.state = state.sync.phase;
-    els.syncMeta.textContent = state.sync.meta || "";
-
+    const signedIn = Boolean(state.auth.user);
+    let phase = state.sync.phase;
+    let meta = state.sync.meta || "";
     let title = "Sync progress with Cloudflare D1";
-    if (state.sync.available === false) title = "Cloud sync is not set up. Progress stays in this browser.";
-    else if (state.sync.lastError) title = state.sync.lastError;
-    if (pending > 0) title += ` · ${pendingMeta(pending)}`;
+
+    if (!signedIn) {
+      if (!navigator.onLine) {
+        phase = "offline";
+        meta = "Offline · saved locally";
+        title = "Offline. Progress is saved on this device.";
+      } else if (state.auth.configured === false) {
+        phase = "signed_out";
+        meta = "Local only";
+        title = "Google sign-in is not set up. Progress stays in this browser.";
+      } else {
+        phase = "signed_out";
+        meta = "Sign in to sync";
+        title = "Sign in with Google to save progress to the database.";
+      }
+    } else {
+      if (state.sync.available === false) title = "Cloud sync is not set up. Progress stays in this browser.";
+      else if (state.sync.lastError) title = state.sync.lastError;
+      if (pending > 0) title += ` · ${pendingMeta(pending)}`;
+    }
+
+    els.syncBtn.dataset.state = phase;
+    els.syncMeta.textContent = meta;
     els.syncBtn.title = title;
     els.syncBtn.setAttribute("aria-busy", state.sync.syncing || state.sheetsSync.syncing ? "true" : "false");
   }
@@ -896,6 +938,10 @@
   function scheduleAutoSync(delay = AUTO_SYNC_DELAY) {
     const pending = queueCount();
     if (pending === 0) return;
+    if (!state.auth.user) {
+      refreshSyncUI();
+      return;
+    }
 
     if (!navigator.onLine) {
       clearTimeout(state.sync.autoTimer);
@@ -1005,6 +1051,15 @@
       if (manual) showToast("Sync is already running.");
       return;
     }
+    if (!state.auth.user) {
+      refreshSyncUI();
+      if (manual) {
+        showToast(state.auth.configured === false
+          ? "Google sign-in is not set up yet. Progress stays in this browser."
+          : "Sign in with Google to save your progress to the database.", 4600);
+      }
+      return;
+    }
     if (!navigator.onLine) {
       clearTimeout(state.sync.autoTimer);
       state.sync.autoTimer = null;
@@ -1028,9 +1083,10 @@
       if (pull) {
         let response;
         try {
-          response = await fetch(`/api/sync?clientId=${encodeURIComponent(state.sync.clientId)}`, {
+          response = await fetch("/api/sync", {
             method: "GET",
             headers: { Accept: "application/json" },
+            credentials: "same-origin",
             cache: "no-store",
             keepalive,
           });
@@ -1041,6 +1097,13 @@
 
         const data = await readJsonSafe(response);
         if (!response.ok) {
+          if (response.status === 401) {
+            handleSyncUnauthorized();
+            showToast(manual
+              ? "Sign in with Google to save your progress to the database."
+              : "Google session ended. Sign in again to resume cloud sync.", 4800);
+            return;
+          }
           if (isUnavailableResponse(response.status, data)) {
             markSyncUnavailable((data && data.message) || "Cloud sync is not set up. Progress stays in this browser.");
             if (manual) showToast("Cloud sync is not set up yet. Progress is saved in this browser.", 4600);
@@ -1072,7 +1135,8 @@
           response = await fetch("/api/sync", {
             method: "POST",
             headers: { "Content-Type": "application/json", Accept: "application/json" },
-            body: JSON.stringify({ clientId: state.sync.clientId, changes: batch }),
+            credentials: "same-origin",
+            body: JSON.stringify({ changes: batch }),
             keepalive,
           });
         } catch (error) {
@@ -1082,6 +1146,13 @@
 
         const data = await readJsonSafe(response);
         if (!response.ok) {
+          if (response.status === 401) {
+            handleSyncUnauthorized();
+            showToast(manual
+              ? "Sign in with Google to save your progress to the database."
+              : "Google session ended. Sign in again to resume cloud sync.", 4800);
+            return;
+          }
           if (isUnavailableResponse(response.status, data)) {
             markSyncUnavailable((data && data.message) || "Cloud sync is not set up. Progress stays in this browser.");
             if (manual) showToast("Cloud sync is not set up yet. Progress is saved in this browser.", 4600);
@@ -1119,11 +1190,294 @@
     }
   }
 
+  // ── Google sign-in and account ─────────────────────────────────────────
+
+  let googleScriptPromise = null;
+
+  function loadGoogleScript() {
+    if (window.google && window.google.accounts && window.google.accounts.id) return Promise.resolve();
+    if (googleScriptPromise) return googleScriptPromise;
+    googleScriptPromise = new Promise((resolve, reject) => {
+      const existing = document.querySelector('script[data-google-gis="1"]');
+      if (existing) {
+        existing.addEventListener("load", () => resolve(), { once: true });
+        existing.addEventListener("error", () => {
+          googleScriptPromise = null;
+          reject(new Error("Google sign-in could not load."));
+        }, { once: true });
+        return;
+      }
+      const script = document.createElement("script");
+      script.src = "https://accounts.google.com/gsi/client";
+      script.async = true;
+      script.defer = true;
+      script.dataset.googleGis = "1";
+      script.addEventListener("load", () => resolve(), { once: true });
+      script.addEventListener("error", () => {
+        googleScriptPromise = null;
+        reject(new Error("Google sign-in could not load."));
+      }, { once: true });
+      document.head.appendChild(script);
+    });
+    return googleScriptPromise;
+  }
+
+  function resetGoogleButtons() {
+    document.querySelectorAll(".google-signin-slot").forEach((slot) => {
+      slot.innerHTML = "";
+      delete slot.dataset.googleRendered;
+    });
+  }
+
+  async function mountGoogleButtons() {
+    if (!state.auth.configured || !state.auth.clientId || state.auth.user) return;
+    const slots = Array.from(document.querySelectorAll(".google-signin-slot"));
+    if (slots.length === 0) return;
+    try {
+      await loadGoogleScript();
+      if (!window.google || !window.google.accounts || !window.google.accounts.id) return;
+      if (state.auth.googleClientInitialized !== state.auth.clientId) {
+        window.google.accounts.id.initialize({
+          client_id: state.auth.clientId,
+          callback: handleGoogleCredential,
+          auto_select: false,
+          cancel_on_tap_outside: true,
+          ux_mode: "popup",
+        });
+        state.auth.googleClientInitialized = state.auth.clientId;
+      }
+      for (const slot of slots) {
+        if (slot.dataset.googleRendered === state.auth.clientId) continue;
+        slot.innerHTML = "";
+        const width = Math.max(180, Math.min(260, Math.floor(slot.clientWidth || 220)));
+        window.google.accounts.id.renderButton(slot, {
+          type: "standard",
+          theme: "outline",
+          size: "large",
+          shape: "rectangular",
+          text: "signin_with",
+          logo_alignment: "left",
+          width,
+        });
+        slot.dataset.googleRendered = state.auth.clientId;
+      }
+    } catch (error) {
+      console.warn("Google sign-in button could not load:", error && error.message ? error.message : error);
+    }
+  }
+
+  function refreshAuthUI() {
+    const user = state.auth.user;
+    if (els.accountSignedOut && els.accountSignedIn) {
+      els.accountSignedOut.hidden = Boolean(user);
+      els.accountSignedIn.hidden = !user;
+      if (user) {
+        els.accountName.textContent = user.name || user.email || "Google account";
+        els.accountEmail.textContent = user.email || "";
+        if (user.picture) {
+          els.accountAvatar.src = user.picture;
+          els.accountAvatar.hidden = false;
+        } else {
+          els.accountAvatar.hidden = true;
+          els.accountAvatar.removeAttribute("src");
+        }
+      } else if (els.accountText) {
+        if (state.auth.configured === false) {
+          els.accountText.textContent = "Google sign-in is not set up yet. Set GOOGLE_CLIENT_ID on the server to enable it.";
+        } else if (!state.auth.ready) {
+          els.accountText.textContent = "Checking Google sign-in…";
+        } else {
+          els.accountText.textContent = "Sign in with Google to save your progress to the database and continue on any device.";
+        }
+      }
+    }
+    if (els.signOutBtn) els.signOutBtn.disabled = state.auth.signingIn;
+    refreshSyncUI();
+    mountGoogleButtons();
+  }
+
+  function queueAllLocalProgress() {
+    let count = 0;
+    for (const [questionId, record] of Object.entries(state.progress)) {
+      if (!record) continue;
+      state.sync.queue[questionId] = Object.assign(changePayload(questionId, record), { _rev: makeQueueRev() });
+      count += 1;
+    }
+    if (count > 0) saveQueue();
+    return count;
+  }
+
+  function clearLocalProgress() {
+    clearTimeout(state.sync.autoTimer);
+    state.sync.autoTimer = null;
+    state.progress = Object.create(null);
+    state.sync.queue = Object.create(null);
+    state.sync.lastSyncAt = null;
+    state.sync.available = null;
+    state.sync.lastError = "";
+    saveProgress();
+    saveQueue();
+    try {
+      localStorage.removeItem(STORAGE.lastSync);
+      localStorage.removeItem(STORAGE.owner);
+    } catch (error) {
+      // Ignore storage failures; in-memory progress is already cleared.
+    }
+  }
+
+  async function adoptAuthUser(user, options = {}) {
+    const previousOwner = readString(STORAGE.owner, "");
+    const ownerChanged = Boolean(previousOwner) && previousOwner !== user.id;
+    if (ownerChanged) clearLocalProgress();
+    const shouldQueueAll = !previousOwner && Object.keys(state.progress).length > 0;
+    writeString(STORAGE.owner, user.id);
+    state.auth.user = user;
+    state.auth.ready = true;
+    state.auth.signingIn = false;
+    state.sync.available = null;
+    state.sync.lastError = "";
+    state.sync.retryDelay = 15000;
+    if (shouldQueueAll) queueAllLocalProgress();
+    if (options.login) {
+      const pending = queueCount();
+      setSyncPhase(pending > 0 ? "pending" : "syncing", pending > 0 ? pendingMeta(pending) : "Syncing…");
+    }
+    refreshAuthUI();
+    renderAll();
+    if (!navigator.onLine) {
+      setSyncPhase("offline", "Offline · saved locally");
+      return;
+    }
+    await syncNow({ pull: true, reason: options.reason || (options.login ? "login" : "initial") });
+  }
+
+  function handleSyncUnauthorized() {
+    clearTimeout(state.sync.autoTimer);
+    state.sync.autoTimer = null;
+    state.sync.syncing = false;
+    state.auth.user = null;
+    state.auth.ready = true;
+    state.sync.available = null;
+    state.sync.lastError = "";
+    setSyncPhase("signed_out", "Sign in to sync");
+    refreshAuthUI();
+    renderAll();
+  }
+
+  async function handleGoogleCredential(response) {
+    const credential = response && typeof response.credential === "string" ? response.credential : "";
+    if (!credential) {
+      showToast("Google sign-in did not finish. Try again.", 3800);
+      return;
+    }
+    if (state.auth.signingIn) return;
+    state.auth.signingIn = true;
+    refreshAuthUI();
+    try {
+      const res = await fetch("/api/auth/google", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ credential }),
+      });
+      const data = await readJsonSafe(res);
+      if (!res.ok || !data || !data.ok || !data.user) {
+        throw new Error((data && data.message) || "Google sign-in failed. Try again.");
+      }
+      await adoptAuthUser(data.user, { login: true, reason: "login" });
+      showToast(`Signed in as ${data.user.email}. Progress is saved to your Google account.`, 4400);
+    } catch (error) {
+      showToast((error && error.message) || "Google sign-in failed. Try again.", 4800);
+    } finally {
+      state.auth.signingIn = false;
+      refreshAuthUI();
+    }
+  }
+
+  async function signOut() {
+    if (state.auth.signingIn) return;
+    if (!navigator.onLine) {
+      showToast("Connect to the internet to sign out.", 3800);
+      return;
+    }
+    state.auth.signingIn = true;
+    refreshAuthUI();
+    try {
+      const res = await fetch("/api/auth/logout", {
+        method: "POST",
+        headers: { Accept: "application/json" },
+        credentials: "same-origin",
+      });
+      if (!res.ok) throw new Error("Could not sign out right now. Try again.");
+      clearLocalProgress();
+      state.auth.user = null;
+      state.auth.ready = true;
+      state.sync.phase = "signed_out";
+      state.sync.meta = "Sign in to sync";
+      if (window.google && window.google.accounts && window.google.accounts.id && typeof window.google.accounts.id.disableAutoSelect === "function") {
+        window.google.accounts.id.disableAutoSelect();
+      }
+      resetGoogleButtons();
+      refreshAuthUI();
+      renderAll({ scrollTop: true });
+      showToast("Signed out. Sign in again to load your cloud progress.", 4200);
+    } catch (error) {
+      showToast((error && error.message) || "Could not sign out right now. Try again.", 4200);
+    } finally {
+      state.auth.signingIn = false;
+      refreshAuthUI();
+    }
+  }
+
+  async function initAuth() {
+    if (state.auth.checking) return;
+    state.auth.checking = true;
+    try {
+      const res = await fetch("/api/auth/me", {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+      const data = await readJsonSafe(res);
+      if (!res.ok || !data || !data.ok) {
+        throw new Error((data && data.message) || "Could not check Google sign-in.");
+      }
+      state.auth.configured = Boolean(data.configured);
+      state.auth.clientId = typeof data.clientId === "string" ? data.clientId : "";
+      state.auth.ready = true;
+      if (data.authenticated && data.user) {
+        await adoptAuthUser(data.user, { login: false, reason: "initial" });
+        return;
+      }
+      state.auth.user = null;
+      if (state.sync.phase !== "offline") setSyncPhase("signed_out", "Sign in to sync");
+      refreshAuthUI();
+      renderAll();
+    } catch (error) {
+      state.auth.ready = true;
+      if (state.auth.configured === null) state.auth.configured = false;
+      if (!navigator.onLine) {
+        setSyncPhase("offline", "Offline · saved locally");
+      } else {
+        setSyncPhase("signed_out", "Sign in to sync");
+      }
+      refreshAuthUI();
+      renderAll();
+    } finally {
+      state.auth.checking = false;
+    }
+  }
+
   function handleOnline() {
     state.sync.retryDelay = 15000;
     state.sheetsSync.retryDelay = 15000;
     if ((pendingSheetCount() > 0 && sheetCode) || state.sheetsSync.available === false) {
       syncSheetsFromCloud({ pull: true, reason: "online" });
+    }
+    if (!state.auth.user) {
+      if (state.auth.configured !== false) initAuth();
+      else refreshSyncUI();
+      return;
     }
     if (state.sync.available === false) {
       refreshSyncUI();
@@ -1910,6 +2264,16 @@
   }
 
   async function manualCloudSync() {
+    if (!state.auth.user) {
+      refreshSyncUI();
+      if (state.auth.configured === false) {
+        showToast("Google sign-in is not set up yet. Progress stays in this browser.", 4600);
+      } else {
+        showToast("Sign in with Google to save your progress to the database.", 4400);
+        if (mobileQuery.matches) openDrawer("left");
+      }
+      return;
+    }
     if (state.sync.syncing || state.sheetsSync.syncing || sheetSyncPromise) {
       showToast("Sync is already running.");
       return;
@@ -2337,8 +2701,20 @@
             <span><strong>${answeredCount}</strong> answered</span>
           </div>
         </header>
+        ${renderHomeAuth()}
         ${subjectHtml}
       </div>`;
+  }
+
+  function renderHomeAuth() {
+    if (state.auth.user || state.auth.configured !== true) return "";
+    return `<div class="home-auth">
+      <div class="home-auth-copy">
+        <span class="home-auth-title">Save your progress to your Google account</span>
+        <span class="home-auth-text">Your answers are saved in this browser only. Sign in with Google to keep them in the database and continue on any device.</span>
+      </div>
+      <div class="google-signin-slot google-signin-slot--home"></div>
+    </div>`;
   }
 
   function renderQuestion() {
@@ -2504,6 +2880,7 @@
     renderRight();
     renderFooter();
     refreshSyncUI();
+    mountGoogleButtons();
     els.arenaScroll.scrollTop = options.scrollTop ? 0 : previousScroll;
   }
 
@@ -2815,7 +3192,7 @@
       saveSettings();
       // Leaving the tab is a checkpoint: flush the elapsed time now instead of
       // leaving it queued for the next debounce window.
-      if (navigator.onLine && queueCount() > 0 && !state.sync.syncing && state.sync.available !== false) {
+      if (state.auth.user && navigator.onLine && queueCount() > 0 && !state.sync.syncing && state.sync.available !== false) {
         syncNow({ pull: false, reason: "hidden", keepalive: true });
       }
     }
@@ -2826,7 +3203,7 @@
     saveProgress();
     saveQueue();
     saveSettings();
-    if (navigator.onLine && queueCount() > 0 && !state.sync.syncing && state.sync.available !== false) {
+    if (state.auth.user && navigator.onLine && queueCount() > 0 && !state.sync.syncing && state.sync.available !== false) {
       syncNow({ pull: false, reason: "pagehide", keepalive: true });
     }
   }
@@ -2842,6 +3219,7 @@
     bindClick(els.importBtn, handleImportClick);
     bindClick(els.exportBtn, exportProgress);
     bindClick(els.syncBtn, manualCloudSync);
+    bindClick(els.signOutBtn, signOut);
 
     els.importFile.addEventListener("change", onImportFileSelected);
     els.codeForm.addEventListener("submit", onCodeFormSubmit);
@@ -2928,12 +3306,18 @@
     }
 
     bindEvents();
+    refreshAuthUI();
     applyInertness();
     renderAll({ scrollTop: true });
     window.setInterval(onTick, 1000);
 
-    if (!navigator.onLine) return;
-    syncNow({ pull: true, reason: "initial" });
+    if (!navigator.onLine) {
+      state.sync.phase = "offline";
+      state.sync.meta = "Offline · saved locally";
+      refreshSyncUI();
+      return;
+    }
+    initAuth();
     syncSheetsFromCloud({ pull: true, reason: "initial" });
   }
 

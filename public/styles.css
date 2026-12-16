@@ -739,6 +739,122 @@ kbd {
   background: var(--canvas);
 }
 
+.account-card {
+  margin-bottom: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.account-card[hidden] {
+  display: none;
+}
+
+.account-signed-out,
+.account-signed-in {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.account-signed-out[hidden],
+.account-signed-in[hidden],
+.account-avatar[hidden] {
+  display: none;
+}
+
+.account-kicker {
+  color: var(--text-2);
+  font-family: var(--font-head);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.account-text {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.google-signin-slot {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  max-width: 100%;
+}
+
+.google-signin-slot:empty {
+  min-height: 0;
+}
+
+.account-signed-in {
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+}
+
+.account-avatar {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.account-identity {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.account-name {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-email {
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 11px;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-signout {
+  flex-shrink: 0;
+  min-height: 26px;
+  padding: 3px 7px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  transition: background 0.14s var(--ease), border-color 0.14s var(--ease), color 0.14s var(--ease);
+}
+
+.account-signout:hover {
+  border-color: var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.account-signout:disabled {
+  opacity: 0.6;
+}
+
 .side-action {
   display: flex;
   align-items: center;
@@ -818,6 +934,7 @@ kbd {
   animation: sync-pulse 1s ease-in-out infinite;
 }
 .sync-btn[data-state="offline"] .sync-dot { background: var(--text-3); }
+.sync-btn[data-state="signed_out"] .sync-dot { background: var(--text-3); }
 
 .sync-meta {
   color: var(--text-2);
@@ -1545,6 +1662,44 @@ kbd {
   font-size: 18px;
   font-weight: 700;
   letter-spacing: 0.02em;
+}
+
+.home-auth {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-top: 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.home-auth-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 210px;
+}
+
+.home-auth-title {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.home-auth-text {
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.google-signin-slot--home {
+  flex-shrink: 0;
 }
 
 .home-subject {
