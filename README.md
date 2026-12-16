@@ -16,7 +16,7 @@ No build step, no framework, no paid services, no credit card.
 - Multi-level hierarchy: Subject → Chapter → Sheet → Sub-topic/Class → Question.
 - Strict sheet scoping: numbering, counters, filters, stopwatch and palette all belong to the active sheet.
 - Empty sheet library by default, ready for your own chapterwise sheets through **Import Sheet JSON**.
-- Instant Right / Wrong feedback, a collapsible **Sir's Method / Short Note** box, per-question stopwatch, Hard and Bookmark tags.
+- Instant Right / Wrong feedback, a **Show Solution** button, per-question stopwatch, Hard and Bookmark tags.
 - Dark matte theme by default, with a crisp light theme toggle.
 - JSON sheet import saved to D1 and shared across devices, JSON progress export, and batched D1 progress sync.
 - Keyboard shortcuts for answering, moving, tagging, solutions and language.
@@ -71,7 +71,7 @@ curl https://sheetspractice.pages.dev/api/health
 | `Enter` or `→` | Next question in the active filter |
 | `←` | Previous question |
 | `H` | Toggle Hard tag |
-| `S` | Toggle the short note |
+| `S` | Show or hide the solution |
 | `L` | Toggle English / Hindi question text |
 
 **One conflict in the brief:** `B` is listed both as "select option B" and as "toggle Bookmark". The app resolves it by context:

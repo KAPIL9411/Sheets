@@ -363,6 +363,13 @@ kbd {
   color: var(--accent);
 }
 
+.brand-mark--img {
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
 .brand-copy {
   display: flex;
   flex-direction: column;
@@ -1164,7 +1171,7 @@ kbd {
 
 .q-text strong,
 .option-text strong,
-.note-content strong {
+.solution-content strong {
   color: var(--text);
   font-weight: 600;
 }
@@ -1336,60 +1343,81 @@ kbd {
   opacity: 0.5;
 }
 
-/* ── Sir's Method / Short Note ─────────────────────────────────────────── */
+/* ── Solution ──────────────────────────────────────────────────────────── */
 
-.note-box {
+.solution-box {
   margin-top: 22px;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
 }
 
-.note-toggle {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 12px 14px;
-  color: var(--text);
-  text-align: left;
-  transition: background 0.14s var(--ease);
-}
-
-.note-toggle:hover {
-  background: var(--surface-hover);
-}
-
-.note-title {
+.solution-toggle {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  flex: 1;
-  min-width: 0;
-  color: var(--text);
+  min-height: 34px;
+  padding: 6px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-2);
   font-family: var(--font-head);
   font-size: 14px;
   font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: 0.085em;
+  line-height: 1;
+  letter-spacing: 0.065em;
   text-transform: uppercase;
+  transition: background 0.14s var(--ease), border-color 0.14s var(--ease), color 0.14s var(--ease);
 }
 
-.note-title svg {
+.solution-toggle svg {
   width: 16px;
   height: 16px;
   color: var(--accent-text);
 }
 
-.note-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  flex-shrink: 0;
+.solution-toggle kbd {
+  margin-left: 1px;
 }
 
-.note-result {
+.solution-toggle:hover {
+  border-color: var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.solution-toggle.is-open {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.solution-toggle.is-open kbd {
+  border-color: currentColor;
+  background: transparent;
+  color: inherit;
+  opacity: 0.78;
+}
+
+.solution-panel {
+  margin-top: 10px;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.solution-panel[hidden] {
+  display: none;
+}
+
+.solution-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 9px;
+}
+
+.solution-label {
+  color: var(--text-2);
   font-family: var(--font-head);
   font-size: 12.5px;
   font-weight: 600;
@@ -1398,30 +1426,19 @@ kbd {
   text-transform: uppercase;
 }
 
-.note-result--right { color: var(--correct-text); }
-.note-result--wrong { color: var(--wrong-text); }
-
-.note-chevron {
-  width: 15px;
-  height: 15px;
-  color: var(--text-2);
-  transition: transform 0.16s var(--ease);
+.solution-result {
+  font-family: var(--font-head);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
 }
 
-.note-toggle[aria-expanded="true"] .note-chevron {
-  transform: rotate(180deg);
-}
+.solution-result--right { color: var(--correct-text); }
+.solution-result--wrong { color: var(--wrong-text); }
 
-.note-panel {
-  padding: 15px 16px 17px;
-  border-top: 1px solid var(--border);
-}
-
-.note-panel[hidden] {
-  display: none;
-}
-
-.note-content {
+.solution-content {
   color: var(--text);
   font-size: 15.5px;
   font-weight: 400;
@@ -1429,7 +1446,7 @@ kbd {
   overflow-wrap: anywhere;
 }
 
-.note-empty {
+.solution-empty {
   color: var(--text-2);
   font-style: italic;
 }
@@ -2346,7 +2363,7 @@ kbd {
     font-size: 15.5px;
   }
 
-  .note-content {
+  .solution-content {
     font-size: 15px;
   }
 
@@ -2431,9 +2448,9 @@ kbd {
     display: none;
   }
 
-  .note-title {
+  .solution-toggle {
     font-size: 13px;
-    letter-spacing: 0.065em;
+    letter-spacing: 0.055em;
   }
 }
 

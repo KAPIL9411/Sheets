@@ -2317,12 +2317,12 @@
         "</button>";
     }).join("");
 
-    const noteResult = answered
-      ? `<span class="note-result note-result--${record.status}">${record.status === "right" ? "Correct" : "Incorrect"}</span>`
-      : '<kbd aria-hidden="true">S</kbd>';
-    const noteHtml = question.note && question.note.trim()
+    const solutionResult = answered
+      ? `<span class="solution-result solution-result--${record.status}">${record.status === "right" ? "Correct" : "Incorrect"}</span>`
+      : "";
+    const solutionHtml = question.note && question.note.trim()
       ? renderRich(question.note)
-      : '<span class="note-empty">No short note added for this question.</span>';
+      : '<span class="solution-empty">No solution added for this question.</span>';
 
     els.arenaInner.innerHTML = `
       <header class="q-head">
@@ -2365,16 +2365,18 @@
         ${imageUrl ? `<figure class="q-figure"><img src="${esc(imageUrl)}" alt="Figure for question ${question.qNo}" loading="lazy"></figure>` : ""}
       </article>
       <div class="options" role="group" aria-label="Answer options">${optionButtons}</div>
-      <section class="note-box" aria-label="Sir's Method and Short Note">
-        <button type="button" class="note-toggle" data-action="toggle-note" aria-expanded="${state.noteOpen}" aria-controls="notePanel" title="Show or hide the short note (S)">
-          <span class="note-title">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.6 1 1.5 1 2.5h6c0-1 .3-1.9 1-2.5A6 6 0 0 0 12 3Z"/></svg>
-            Sir's Method / Short Note
-          </span>
-          <span class="note-meta">${noteResult}<svg class="note-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+      <section class="solution-box" aria-label="Solution">
+        <button type="button" class="solution-toggle${state.noteOpen ? " is-open" : ""}" data-action="toggle-note" aria-expanded="${state.noteOpen}" aria-controls="solutionPanel" aria-keyshortcuts="S" title="${state.noteOpen ? "Hide solution (S)" : "Show solution (S)"}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.6 1 1.5 1 2.5h6c0-1 .3-1.9 1-2.5A6 6 0 0 0 12 3Z"/></svg>
+          <span>${state.noteOpen ? "Hide Solution" : "Show Solution"}</span>
+          <kbd aria-hidden="true">S</kbd>
         </button>
-        <div class="note-panel" id="notePanel"${state.noteOpen ? "" : " hidden"}>
-          <div class="note-content">${noteHtml}</div>
+        <div class="solution-panel" id="solutionPanel"${state.noteOpen ? "" : " hidden"}>
+          <div class="solution-head">
+            <span class="solution-label">Solution</span>
+            ${solutionResult}
+          </div>
+          <div class="solution-content">${solutionHtml}</div>
         </div>
       </section>`;
   }
@@ -2394,6 +2396,9 @@
     const solutionOpen = Boolean(question && state.noteOpen);
     els.solutionBtn.classList.toggle("is-active", solutionOpen);
     els.solutionBtn.setAttribute("aria-expanded", String(solutionOpen));
+    const solutionLabel = els.solutionBtn.querySelector("[data-solution-label]");
+    if (solutionLabel) solutionLabel.textContent = solutionOpen ? "Hide Solution" : "Show Solution";
+    els.solutionBtn.title = solutionOpen ? "Hide solution (S)" : "Show solution (S)";
   }
 
   function renderAll(options = {}) {

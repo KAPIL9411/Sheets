@@ -8,6 +8,13 @@
   <title>SSC Maths — Sheet Practice</title>
   <meta name="description" content="A quiet, keyboard-first workspace for SSC Maths sheet practice.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="icon" href="/icons/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="SSC Maths">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -29,7 +36,7 @@
     <aside class="sidebar sidebar--left" id="leftSidebar" aria-label="Sheet library and filters">
       <div class="brand-row">
         <div class="brand" aria-label="SSC Maths Sheet Practice">
-          <span class="brand-mark" aria-hidden="true">S<span>/</span></span>
+          <img class="brand-mark brand-mark--img" src="/favicon.svg" alt="" width="36" height="36">
           <span class="brand-copy">
             <span class="brand-title">SSC MATHS</span>
             <span class="brand-sub">Sheet Practice</span>
@@ -128,7 +135,7 @@
           <div class="nav-group nav-group--end">
             <button type="button" id="solutionBtn" class="nav-btn nav-btn--text" title="Show or hide solution (S)" aria-expanded="false">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.6 1 1.5 1 2.5h6c0-1 .3-1.9 1-2.5A6 6 0 0 0 12 3Z"/></svg>
-              <span>Show Solution</span>
+              <span data-solution-label>Show Solution</span>
               <kbd>S</kbd>
             </button>
             <button type="button" id="resetBtn" class="nav-btn nav-btn--text" title="Reset this question">
