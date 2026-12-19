@@ -4,8 +4,8 @@
 (function () {
   "use strict";
 
-  const TARGET_BYTES = 200 * 1024;
-  const MAX_DIMENSION = 1600;
+  const TARGET_BYTES = 100 * 1024;
+  const MAX_DIMENSION = 1400;
   const MIN_QUALITY = 0.45;
 
   const $ = (id) => document.getElementById(id);
@@ -95,7 +95,7 @@
     if (!ctx) throw new Error("Photo compression is not supported on this browser.");
 
     let blob = null;
-    for (let attempt = 0; attempt < 9; attempt += 1) {
+    for (let attempt = 0; attempt < 14; attempt += 1) {
       const width = Math.max(1, Math.round(sourceWidth * scale));
       const height = Math.max(1, Math.round(sourceHeight * scale));
       canvas.width = width;

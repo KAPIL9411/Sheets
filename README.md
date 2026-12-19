@@ -210,7 +210,7 @@ Sign in with Google, open a question, and look below **Your note**. A small QR c
 
 1. Scan the QR code with your phone camera. It opens `/note-upload.html` with a short-lived token (2 hours) for that question.
 2. Tap **Open Camera** and take a photo of your handwritten solution. On iPhone this opens the camera directly.
-3. The phone compresses the photo to JPEG (longest side 1600 px, target about 200 KB) and uploads it.
+3. The phone compresses the photo to JPEG (longest side 1400 px, target about 100 KB) and uploads it.
 4. The photo appears in the question's note box. The desktop tab checks for a new photo every few seconds while the question is open.
 
 Photos are stored in D1 (`note_images`, one per Google account and question) and served only to the signed-in owner through `/api/note-image`. Tokens are stored hashed in `note_upload_tokens` and expire after 2 hours. Scan a fresh QR code to add or replace the photo. Run `npm run db:remote` once after updating to create the two new tables.
