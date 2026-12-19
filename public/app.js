@@ -91,6 +91,9 @@
     solutionBtn: $("solutionBtn"),
     resetBtn: $("resetBtn"),
     editSheetBtn: $("editSheetBtn"),
+    photoDialog: $("photoDialog"),
+    photoDialogImg: $("photoDialogImg"),
+    photoCloseBtn: $("photoCloseBtn"),
     editDialog: $("editDialog"),
     editForm: $("editForm"),
     editTextarea: $("editTextarea"),
@@ -1943,7 +1946,7 @@
       return;
     }
     const previewHtml = np.imageExists
-      ? `<figure class="note-photo-preview"><img src="/api/note-image?questionId=${encodeURIComponent(np.questionId)}&v=${encodeURIComponent(np.imageUpdatedAt)}" alt="Handwritten solution for question ${esc(String(question.qNo))}"><figcaption>Saved to cloud</figcaption></figure>`
+      ? `<figure class="note-photo-preview"><button type="button" class="note-photo-open" data-open-photo aria-label="Open handwritten solution photo for question ${esc(String(question.qNo))}" title="Click to open full photo"><img src="/api/note-image?questionId=${encodeURIComponent(np.questionId)}&v=${encodeURIComponent(np.imageUpdatedAt)}" alt="Handwritten solution for question ${esc(String(question.qNo))}"></button><figcaption>Saved to cloud · Click photo to open</figcaption></figure>`
       : '<p class="note-photo-empty">No handwritten solution photo yet.</p>';
     let qrHtml = "";
     if (np.status === "ready" && np.url) {
@@ -1963,6 +1966,26 @@
       <div class="note-photo-preview-slot">${previewHtml}</div>
       <div class="note-qr-row">${qrHtml}</div>
     </div>`;
+  }
+
+  function openNotePhotoViewer(src, alt) {
+    if (!els.photoDialog || !els.photoDialogImg || !src) return;
+    els.photoDialogImg.src = src;
+    els.photoDialogImg.alt = alt || "Handwritten solution";
+    if (typeof els.photoDialog.showModal === "function") {
+      if (!els.photoDialog.open) els.photoDialog.showModal();
+    } else {
+      els.photoDialog.setAttribute("open", "");
+    }
+  }
+
+  function closeNotePhotoViewer() {
+    if (!els.photoDialog) return;
+    if (els.photoDialog.open) {
+      if (typeof els.photoDialog.close === "function") els.photoDialog.close();
+      else els.photoDialog.removeAttribute("open");
+    }
+    if (els.photoDialogImg) els.photoDialogImg.removeAttribute("src");
   }
 
   function syncNotePhoto() {
@@ -3766,6 +3789,24 @@
       }
     });
     els.paletteGrid.addEventListener("click", onPaletteClick);
+
+    els.arenaInner.addEventListener("click", (event) => {
+      const target = eventElement(event);
+      const trigger = target ? target.closest("[data-open-photo]") : null;
+      if (!trigger || !els.arenaInner.contains(trigger)) return;
+      const img = trigger.querySelector("img");
+      if (img) openNotePhotoViewer(img.currentSrc || img.src, img.alt);
+    });
+    if (els.photoCloseBtn) els.photoCloseBtn.addEventListener("click", closeNotePhotoViewer);
+    if (els.photoDialog) {
+      els.photoDialog.addEventListener("cancel", (event) => {
+        event.preventDefault();
+        closeNotePhotoViewer();
+      });
+      els.photoDialog.addEventListener("click", (event) => {
+        if (event.target === els.photoDialog) closeNotePhotoViewer();
+      });
+    }
 
     els.openLeftBtn.addEventListener("click", () => openDrawer("left"));
     els.openRightBtn.addEventListener("click", () => openDrawer("right"));

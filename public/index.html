@@ -235,6 +235,16 @@
     </form>
   </dialog>
 
+  <dialog class="photo-dialog" id="photoDialog" aria-label="Handwritten solution photo">
+    <div class="photo-dialog-inner">
+      <button type="button" class="photo-dialog-close" id="photoCloseBtn" aria-label="Close photo" title="Close (Esc)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        <span>Close</span>
+      </button>
+      <img id="photoDialogImg" alt="Handwritten solution">
+    </div>
+  </dialog>
+
   <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
   <noscript>
