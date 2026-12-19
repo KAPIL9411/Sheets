@@ -109,6 +109,7 @@ function sanitizeSheet(raw) {
   const chapterName = requireText(raw.chapterName, "chapterName", 160);
   const sheetId = requireText(raw.sheetId, "sheetId", 120);
   const sheetName = requireText(raw.sheetName, "sheetName", 200);
+  const sheetType = raw.sheetType === "pyq" || raw.kind === "pyq" || raw.type === "pyq" ? "pyq" : "standard";
 
   if (!Array.isArray(raw.questions) || raw.questions.length === 0) {
     throw new Error("questions must be a non-empty array.");
@@ -153,10 +154,17 @@ function sanitizeSheet(raw) {
       imageUrl = item.imageUrl.trim();
     }
 
-    return { id, qNo: position, topic, en, hi, options, answer: item.answer, note, imageUrl };
+    let year = "";
+    if (item.year !== undefined && item.year !== null) {
+      if (typeof item.year === "number" && Number.isFinite(item.year)) year = String(Math.trunc(item.year));
+      else year = optionalText(item.year, `questions[${index}].year`, 20);
+    }
+    const exam = optionalText(item.exam, `questions[${index}].exam`, 120);
+
+    return { id, qNo: position, topic, en, hi, options, answer: item.answer, note, imageUrl, year, exam };
   });
 
-  return { subject, chapterId, chapterName, sheetId, sheetName, questions };
+  return { subject, chapterId, chapterName, sheetId, sheetName, sheetType, questions };
 }
 
 function databaseError(error) {
@@ -209,12 +217,14 @@ export async function onRequestGet({ env }) {
     for (const row of Array.isArray(sheetResult.results) ? sheetResult.results : []) {
       const questions = questionsBySheet.get(row.sheet_id) || [];
       if (questions.length === 0) continue;
+      const sheetType = questions.some((question) => question && question.sheetType === "pyq") ? "pyq" : "standard";
       sheets.push({
         subject: row.subject,
         chapterId: row.chapter_id,
         chapterName: row.chapter_name,
         sheetId: row.sheet_id,
         sheetName: row.sheet_name,
+        sheetType,
         questions,
         updatedAt: row.updated_at,
       });
@@ -302,7 +312,7 @@ export async function onRequestPost({ request, env }) {
       const values = [];
       for (let index = 0; index < chunk.length; index += 1) {
         const question = chunk[index];
-        values.push(sheet.sheetId, question.id, start + index, JSON.stringify(question));
+        values.push(sheet.sheetId, question.id, start + index, JSON.stringify({ ...question, sheetType: sheet.sheetType }));
       }
       statements.push(
         env.DB

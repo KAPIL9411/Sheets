@@ -160,11 +160,44 @@ Import from the left sidebar. Maximum file size is 2 MB and a sheet can hold up 
 }
 ```
 
+### PYQ sheets (chapterwise Previous Year Questions)
+
+Add `"sheetType": "pyq"` to a sheet to place it in the **PYQ Section** on the home page and in the left sidebar. PYQ sheets are grouped by subject and chapter, like normal sheets. Add `year` (and optionally `exam`) to each question to show a year badge on the question.
+
+```json
+{
+  "subject": "Quantitative Aptitude",
+  "chapterId": "profit-loss",
+  "chapterName": "Profit & Loss",
+  "sheetId": "pnl-pyq-01",
+  "sheetName": "PYQ — Profit & Loss",
+  "sheetType": "pyq",
+  "questions": [
+    {
+      "id": "pnl-pyq-001",
+      "topic": "Profit & Loss",
+      "year": "2023",
+      "exam": "SSC CGL",
+      "en": "An article is sold at a profit of 20%. If the cost price is ₹450, find the selling price.",
+      "hi": "एक वस्तु 20% लाभ पर बेची जाती है। यदि क्रय मूल्य ₹450 है, तो विक्रय मूल्य ज्ञात कीजिए।",
+      "options": ["₹520", "₹540", "₹560", "₹580"],
+      "answer": 1,
+      "note": "**SP = CP × (100 + Profit%) / 100 = 450 × 120 / 100 = ₹540.**"
+    }
+  ]
+}
+```
+
+- Use one PYQ sheet per chapter (for example 100 questions in one sheet). Give every question a unique `id`.
+- Put the year as text or number, for example `"year": 2023` or `"year": "2023"`. `exam` is optional, for example `"SSC CGL"` or `"SSC CHSL"`.
+- Re-import the file with the same `sheetId` to update the PYQ sheet. To add more questions to the same chapter later, use a new `sheetId` with the same `subject`, `chapterId` and `chapterName`.
+
 Rules:
 
 - Required: `subject`, `chapterId`, `chapterName`, `sheetId`, `sheetName`, non-empty `questions`.
 - Required per question: unique `id`, `en`, four `options`, integer `answer` from `0` to `3`.
-- Optional: `hi` (falls back to English if absent), `topic` (defaults to `General`), `note`, `imageUrl` (http, https, relative or image data URL).
+- Optional sheet fields: `sheetType` (`"standard"` by default, or `"pyq"`).
+- Optional per question: `hi` (falls back to English if absent), `topic` (defaults to `General`), `note`, `imageUrl` (http, https, relative or image data URL), `year`, `exam`.
 - `qNo` is ignored on import. Numbering is always reassigned in array order as `1..N`, so sheets cannot collide.
 - Text supports two small helpers: `\frac{a}{b}` for a stacked fraction (write `\\frac` inside JSON) and `**bold**`. All other text is escaped.
 

@@ -19,8 +19,8 @@ const STATUSES = new Set(["unsolved", "right", "wrong"]);
 const UPSERT_SQL = `
   INSERT INTO user_progress (
     user_id, question_id, sheet_id, chapter_id, status, selected_option,
-    is_hard, is_bookmarked, time_spent_sec, attempts, last_attempted_at, updated_at
-  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    is_hard, is_bookmarked, time_spent_sec, attempts, last_attempted_at, updated_at, user_note
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   ON CONFLICT(user_id, question_id) DO UPDATE SET
     sheet_id = excluded.sheet_id,
     chapter_id = excluded.chapter_id,
@@ -31,7 +31,8 @@ const UPSERT_SQL = `
     time_spent_sec = excluded.time_spent_sec,
     attempts = excluded.attempts,
     last_attempted_at = excluded.last_attempted_at,
-    updated_at = excluded.updated_at
+    updated_at = excluded.updated_at,
+    user_note = excluded.user_note
   WHERE excluded.updated_at > user_progress.updated_at
 `;
 
@@ -102,6 +103,13 @@ function sanitizeChange(raw) {
     if (!lastAttemptedAt) return null;
   }
 
+  let userNote = "";
+  if (raw.userNote !== null && raw.userNote !== undefined) {
+    if (typeof raw.userNote !== "string") return null;
+    userNote = raw.userNote.trim();
+    if (userNote.length > 8000) return null;
+  }
+
   return {
     questionId,
     sheetId,
@@ -114,6 +122,7 @@ function sanitizeChange(raw) {
     attempts,
     lastAttemptedAt,
     updatedAt,
+    userNote,
   };
 }
 
@@ -130,6 +139,7 @@ function rowToChange(row) {
     attempts: row.attempts,
     lastAttemptedAt: row.last_attempted_at || null,
     updatedAt: row.updated_at,
+    userNote: typeof row.user_note === "string" ? row.user_note : "",
   };
 }
 
@@ -161,7 +171,7 @@ export async function onRequestGet({ request, env }) {
     const result = await env.DB
       .prepare(
         `SELECT question_id, sheet_id, chapter_id, status, selected_option, is_hard, is_bookmarked,
-                time_spent_sec, attempts, last_attempted_at, updated_at
+                time_spent_sec, attempts, last_attempted_at, updated_at, user_note
          FROM user_progress
          WHERE user_id = ?
          ORDER BY updated_at ASC
@@ -244,7 +254,8 @@ export async function onRequestPost({ request, env }) {
         change.timeSpentSec,
         change.attempts,
         change.lastAttemptedAt,
-        change.updatedAt
+        change.updatedAt,
+        change.userNote
       )
     );
 

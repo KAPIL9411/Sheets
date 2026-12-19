@@ -90,6 +90,13 @@
     nextBtn: $("nextBtn"),
     solutionBtn: $("solutionBtn"),
     resetBtn: $("resetBtn"),
+    editSheetBtn: $("editSheetBtn"),
+    editDialog: $("editDialog"),
+    editForm: $("editForm"),
+    editTextarea: $("editTextarea"),
+    editError: $("editError"),
+    editCancelBtn: $("editCancelBtn"),
+    editSubmitBtn: $("editSubmitBtn"),
     srStatus: $("srStatus"),
     toast: $("toast"),
   };
@@ -351,6 +358,7 @@
     const chapterName = requireText(raw.chapterName, "chapterName", 160);
     const sheetId = requireText(raw.sheetId, "sheetId", 120);
     const sheetName = requireText(raw.sheetName, "sheetName", 200);
+    const sheetType = raw.sheetType === "pyq" || raw.kind === "pyq" || raw.type === "pyq" ? "pyq" : "standard";
 
     if (!Array.isArray(raw.questions) || raw.questions.length === 0) {
       throw new Error("questions must be a non-empty array.");
@@ -398,6 +406,13 @@
         imageUrl = rawUrl;
       }
 
+      let year = "";
+      if (item.year !== undefined && item.year !== null) {
+        if (typeof item.year === "number" && Number.isFinite(item.year)) year = String(Math.trunc(item.year));
+        else year = optionalText(item.year, `questions[${index}].year`, 20);
+      }
+      const exam = optionalText(item.exam, `questions[${index}].exam`, 120);
+
       return {
         id,
         qNo: position,
@@ -408,10 +423,12 @@
         answer: item.answer,
         note,
         imageUrl,
+        year,
+        exam,
       };
     });
 
-    return { subject, chapterId, chapterName, sheetId, sheetName, questions };
+    return { subject, chapterId, chapterName, sheetId, sheetName, sheetType, questions };
   }
 
   function validateImport(raw, existingSheets) {
@@ -493,6 +510,7 @@
       attempts: clampInt(raw.attempts, 0, 1000000, 0),
       lastAttemptedAt: cleanIso(raw.lastAttemptedAt),
       updatedAt: cleanIso(raw.updatedAt) || new Date(0).toISOString(),
+      userNote: typeof raw.userNote === "string" ? raw.userNote : "",
     };
   }
 
@@ -520,6 +538,7 @@
       attempts: clampInt(record.attempts, 0, 1000000, 0),
       lastAttemptedAt: record.lastAttemptedAt || null,
       updatedAt: record.updatedAt,
+      userNote: typeof record.userNote === "string" ? record.userNote : "",
     };
   }
 
@@ -578,6 +597,25 @@
 
   function chapterKeyFor(subject, chapterId) {
     return `${subject}::${chapterId}`;
+  }
+
+  function isPyqSheet(sheet) {
+    return Boolean(sheet && sheet.sheetType === "pyq");
+  }
+
+  function splitHierarchy(sheets) {
+    return {
+      regular: buildHierarchy(sheets.filter((sheet) => !isPyqSheet(sheet))),
+      pyq: buildHierarchy(sheets.filter(isPyqSheet)),
+    };
+  }
+
+  function getSheetYears(sheet) {
+    const years = Array.from(new Set(sheet.questions.map((question) => (question.year || "").trim()).filter(Boolean)));
+    if (years.length === 0) return "";
+    if (years.every((year) => /^\d{4}$/.test(year))) years.sort((a, b) => Number(a) - Number(b));
+    if (years.length <= 3) return years.join(", ");
+    return `${years[0]}–${years[years.length - 1]}`;
   }
 
   function setSheets(sheets) {
@@ -769,6 +807,7 @@
         attempts: 0,
         lastAttemptedAt: null,
         updatedAt: nowIso(),
+        userNote: "",
       };
     }
     return state.progress[questionId];
@@ -1717,6 +1756,19 @@
     renderAll();
   }
 
+  function saveUserNoteValue(value, queue = true) {
+    const question = getActiveQuestion();
+    if (!question) return;
+    const cleaned = typeof value === "string" ? value : "";
+    if (queue) {
+      updateProgress(question.id, { userNote: cleaned });
+    } else {
+      const record = ensureProgress(question.id);
+      record.userNote = cleaned;
+      saveProgress();
+    }
+  }
+
   function selectOption(index) {
     const question = getActiveQuestion();
     if (!question || !Number.isInteger(index) || index < 0 || index > 3) return;
@@ -1731,7 +1783,6 @@
       attempts: record.attempts + 1,
       lastAttemptedAt: nowIso(),
     });
-    state.noteOpen = true;
     renderAll();
     announce(isRight
       ? `Correct. Option ${OPTION_KEYS[index]} is the answer.`
@@ -1884,6 +1935,7 @@
   }
 
   let codeDialogResolve = null;
+  let editDialogResolve = null;
 
   function showCodeError(message) {
     els.codeError.textContent = message || "";
@@ -1925,6 +1977,104 @@
     }
     const entered = await openCodeDialog(options);
     return typeof entered === "string" && entered ? entered : null;
+  }
+
+  function showEditError(message) {
+    if (!els.editError) return;
+    els.editError.textContent = message || "";
+    els.editError.hidden = !message;
+  }
+
+  function closeEditDialog(result) {
+    const resolve = editDialogResolve;
+    editDialogResolve = null;
+    if (els.editDialog && els.editDialog.open) els.editDialog.close();
+    if (resolve) resolve(result);
+  }
+
+  function openEditDialog(initialText) {
+    if (editDialogResolve) closeEditDialog(null);
+    if (els.editTextarea) els.editTextarea.value = initialText || "";
+    showEditError("");
+    return new Promise((resolve) => {
+      editDialogResolve = resolve;
+      if (typeof els.editDialog.showModal === "function") els.editDialog.showModal();
+      else els.editDialog.setAttribute("open", "");
+      window.setTimeout(() => els.editTextarea && els.editTextarea.focus(), 0);
+    });
+  }
+
+  async function handleEditSheetClick() {
+    const sheet = getActiveSheet();
+    if (!sheet) {
+      showToast("Open a sheet first.");
+      return;
+    }
+    const code = await requestSheetCode({
+      title: "Secret Code",
+      text: "Enter the secret code to edit this sheet.",
+      submitLabel: "Unlock edit",
+    });
+    if (!code) return;
+
+    const entered = await openEditDialog(JSON.stringify(sheet, null, 2));
+    if (typeof entered !== "string") return;
+
+    let parsed;
+    try {
+      parsed = JSON.parse(entered);
+    } catch (error) {
+      showToast("Edit failed: the text is not valid JSON.", 4800);
+      return;
+    }
+
+    try {
+      if (Array.isArray(parsed)) throw new Error("Sheet JSON must be a single sheet object, not a list.");
+      const existingSheets = mergeSheets(getBaseSheets(), state.customSheets);
+      const imported = validateImport(parsed, existingSheets);
+      const nextCustom = state.customSheets.filter((item) => item.sheetId !== imported.sheetId).concat([imported]);
+      if (!writeJSON(STORAGE.customSheets, nextCustom)) {
+        throw new Error("Could not save the sheet in this browser. Storage may be full.");
+      }
+
+      state.customSheets = nextCustom;
+      setSheets(mergeSheets(getBaseSheets(), state.customSheets));
+      state.expanded.add(chapterKeyFor(imported.subject, imported.chapterId));
+      state.practicing = true;
+      state.activeSheetId = imported.sheetId;
+      if (!imported.questions.some((q) => q.id === state.activeQuestionId)) {
+        state.activeQuestionId = imported.questions[0].id;
+      }
+      state.topic = "All";
+      state.status = "all";
+      state.noteOpen = false;
+      saveSettings();
+      renderAll({ scrollTop: true });
+
+      const baseMessage = `Updated “${imported.sheetName}” with ${imported.questions.length} questions.`;
+      markSheetPending(imported.sheetId);
+      showToast(`${baseMessage} Saving to cloud…`, 2600);
+      announce(baseMessage);
+
+      const cloudResult = await syncSheetsFromCloud({ pull: false, reason: "import" });
+      const stillPending = loadPendingSheetIds().has(imported.sheetId);
+      let message = baseMessage;
+      if (!stillPending) {
+        message += " Saved to cloud.";
+      } else if (cloudResult.offline) {
+        message += " Saved in this browser; it will upload when you are online.";
+      } else if (cloudResult.unavailable) {
+        message += " Saved in this browser; cloud sheet storage is not set up yet.";
+      } else if (!cloudResult.retryable && cloudResult.message) {
+        message += ` Saved in this browser; cloud save failed: ${cloudResult.message}`;
+      } else {
+        message += " Saved in this browser; cloud save is pending.";
+      }
+      showToast(message, stillPending ? 6200 : 4400);
+      announce(message);
+    } catch (error) {
+      showToast(`Edit failed: ${error.message || "Invalid sheet JSON."}`, 5200);
+    }
   }
 
   async function onCodeFormSubmit(event) {
@@ -2463,44 +2613,60 @@
 
   // ── Rendering: left sidebar ────────────────────────────────────────────
 
-  function renderSidebar() {
-    const activeId = state.activeSheetId;
-    if (state.hierarchy.length === 0) {
-      els.chapterList.innerHTML = '<p class="side-empty">No sheets found. Import a Sheet JSON file below.</p>';
-    } else {
-      const html = [];
-      let chapterIndex = 0;
-      for (const subject of state.hierarchy) {
-        html.push('<div class="subject-block">');
-        html.push(`<div class="subject-label">${esc(subject.name)}</div>`);
-        for (const chapter of subject.chapters) {
-          const panelId = `chapter-panel-${chapterIndex}`;
-          const expanded = state.expanded.has(chapter.key);
-          html.push(`<button type="button" class="chapter-toggle" data-chapter-toggle="${esc(chapter.key)}" aria-expanded="${expanded}" aria-controls="${panelId}">`);
-          html.push('<svg class="chapter-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>');
-          html.push(`<span class="chapter-name">${esc(chapter.name)}</span>`);
-          html.push(`<span class="chapter-count" title="${chapter.sheets.length} ${chapter.sheets.length === 1 ? "sheet" : "sheets"}">${chapter.sheets.length}</span>`);
+  function renderSidebarTree(hierarchy, activeId, counter) {
+    const html = [];
+    for (const subject of hierarchy) {
+      html.push('<div class="subject-block">');
+      html.push(`<div class="subject-label">${esc(subject.name)}</div>`);
+      for (const chapter of subject.chapters) {
+        const panelId = `chapter-panel-${counter.value}`;
+        const expanded = state.expanded.has(chapter.key);
+        html.push(`<button type="button" class="chapter-toggle" data-chapter-toggle="${esc(chapter.key)}" aria-expanded="${expanded}" aria-controls="${panelId}">`);
+        html.push('<svg class="chapter-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>');
+        html.push(`<span class="chapter-name">${esc(chapter.name)}</span>`);
+        html.push(`<span class="chapter-count" title="${chapter.sheets.length} ${chapter.sheets.length === 1 ? "sheet" : "sheets"}">${chapter.sheets.length}</span>`);
+        html.push('</button>');
+        html.push(`<div class="sheet-list" id="${panelId}"${expanded ? "" : " hidden"}>`);
+        for (const sheet of chapter.sheets) {
+          const stats = computeStats(sheet.questions);
+          const active = sheet.sheetId === activeId;
+          const complete = stats.total > 0 && stats.answered === stats.total;
+          html.push('<div class="sheet-row">');
+          html.push(`<button type="button" class="sheet-item${active ? " is-active" : ""}" data-sheet-id="${esc(sheet.sheetId)}"${active ? ' aria-current="true"' : ""} title="${esc(sheet.sheetName)}">`);
+          html.push(`<span class="sheet-name">${esc(sheet.sheetName)}</span>`);
+          if (isPyqSheet(sheet)) html.push('<span class="pyq-badge" title="Previous Year Questions">PYQ</span>');
+          html.push(`<span class="sheet-badge${complete ? " is-complete" : ""}" title="${stats.answered} of ${stats.total} answered">${stats.answered}/${stats.total}</span>`);
           html.push('</button>');
-          html.push(`<div class="sheet-list" id="${panelId}"${expanded ? "" : " hidden"}>`);
-          for (const sheet of chapter.sheets) {
-            const stats = computeStats(sheet.questions);
-            const active = sheet.sheetId === activeId;
-            const complete = stats.total > 0 && stats.answered === stats.total;
-            html.push('<div class="sheet-row">');
-            html.push(`<button type="button" class="sheet-item${active ? " is-active" : ""}" data-sheet-id="${esc(sheet.sheetId)}"${active ? ' aria-current="true"' : ""} title="${esc(sheet.sheetName)}">`);
-            html.push(`<span class="sheet-name">${esc(sheet.sheetName)}</span>`);
-            html.push(`<span class="sheet-badge${complete ? " is-complete" : ""}" title="${stats.answered} of ${stats.total} answered">${stats.answered}/${stats.total}</span>`);
-            html.push('</button>');
-            html.push(`<button type="button" class="sheet-delete" data-delete-sheet="${esc(sheet.sheetId)}" aria-label="Delete ${esc(sheet.sheetName)}" title="Delete sheet (secret code required)">`);
-            html.push('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M7 7l1 12a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1l1-12M10 11v6M14 11v6"/></svg>');
-            html.push('</button>');
-            html.push('</div>');
-          }
+          html.push(`<button type="button" class="sheet-delete" data-delete-sheet="${esc(sheet.sheetId)}" aria-label="Delete ${esc(sheet.sheetName)}" title="Delete sheet (secret code required)">`);
+          html.push('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M7 7l1 12a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1l1-12M10 11v6M14 11v6"/></svg>');
+          html.push('</button>');
           html.push('</div>');
-          chapterIndex += 1;
         }
         html.push('</div>');
+        counter.value += 1;
       }
+      html.push('</div>');
+    }
+    return html.join("");
+  }
+
+  function renderSidebar() {
+    const activeId = state.activeSheetId;
+    if (state.sheets.length === 0) {
+      els.chapterList.innerHTML = '<p class="side-empty">No sheets found. Import a Sheet JSON file below.</p>';
+    } else {
+      const split = splitHierarchy(state.sheets);
+      const html = [];
+      const counter = { value: 0 };
+      if (split.regular.length > 0) html.push(renderSidebarTree(split.regular, activeId, counter));
+      html.push('<div class="pyq-block">');
+      html.push('<div class="pyq-label"><span class="pyq-label-tag">PYQ</span> Previous Year Questions</div>');
+      if (split.pyq.length > 0) {
+        html.push(renderSidebarTree(split.pyq, activeId, counter));
+      } else {
+        html.push('<p class="side-empty">No PYQ sheets yet. Import a sheet with "sheetType": "pyq".</p>');
+      }
+      html.push('</div>');
       els.chapterList.innerHTML = html.join("");
     }
     renderStatusTabs();
@@ -2528,11 +2694,13 @@
     }
     const question = getActiveQuestion();
     const separator = '<svg class="breadcrumb-sep" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
-    const parts = [
+    const parts = [];
+    if (isPyqSheet(sheet)) parts.push('<span class="breadcrumb-seg breadcrumb-seg--pyq">PYQ</span>', separator);
+    parts.push(
       `<span class="breadcrumb-seg" title="${esc(sheet.chapterName)}">${esc(sheet.chapterName)}</span>`,
       separator,
       `<span class="breadcrumb-seg" title="${esc(sheet.sheetName)}">${esc(sheet.sheetName)}</span>`,
-    ];
+    );
     if (question) {
       parts.push(separator, `<span class="breadcrumb-seg breadcrumb-seg--current">Q${question.qNo}</span>`);
     }
@@ -2621,6 +2789,7 @@
       if (isCurrent) classes.push("is-current");
 
       const labels = [`Question ${question.qNo}`, status === "right" ? "Right" : status === "wrong" ? "Wrong" : "Unsolved"];
+      if (question.year) labels.push(`Year ${question.year}`);
       if (record && record.isHard) labels.push("Hard");
       if (record && record.isBookmarked) labels.push("Bookmarked");
       if (isCurrent) labels.push("Current");
@@ -2635,58 +2804,94 @@
 
   // ── Rendering: question arena ──────────────────────────────────────────
 
+  function renderHomeChapterSection(chapter) {
+    let chapterQuestions = 0;
+    let chapterAnswered = 0;
+    let chapterRight = 0;
+    let chapterWrong = 0;
+    let chapterHard = 0;
+    const sheetHtml = chapter.sheets.map((sheet) => {
+      const stats = computeStats(sheet.questions);
+      chapterQuestions += stats.total;
+      chapterAnswered += stats.answered;
+      chapterRight += stats.right;
+      chapterWrong += stats.wrong;
+      chapterHard += stats.hard;
+      const complete = stats.total > 0 && stats.answered === stats.total;
+      const started = stats.answered > 0;
+      const label = complete ? "Review" : started ? "Continue" : "Start";
+      const left = stats.total - stats.answered;
+      const years = isPyqSheet(sheet) ? getSheetYears(sheet) : "";
+      const yearMeta = years ? ` · PYQ ${esc(years)}` : "";
+      return `<button type="button" class="home-sheet${complete ? " is-complete" : ""}${isPyqSheet(sheet) ? " is-pyq" : ""}" data-home-sheet="${esc(sheet.sheetId)}" title="${esc(`${label} ${sheet.sheetName}`)}">
+        <span class="home-sheet-main">
+          <span class="home-sheet-name">${isPyqSheet(sheet) ? '<span class="pyq-badge">PYQ</span> ' : ""}${esc(sheet.sheetName)}</span>
+          <span class="home-sheet-meta">${stats.answered} of ${stats.total} answered · ${left} left · ${stats.completion}%${yearMeta}</span>
+          <span class="home-sheet-bar" aria-hidden="true"><span class="home-sheet-fill" style="width:${stats.completion}%"></span></span>
+        </span>
+        <span class="home-sheet-action">${label}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span>
+      </button>`;
+    }).join("");
+    const chapterLeft = chapterQuestions - chapterAnswered;
+    const chapterPct = chapterQuestions ? Math.round((chapterAnswered / chapterQuestions) * 100) : 0;
+    const chapterAccuracy = chapterAnswered ? Math.round((chapterRight / chapterAnswered) * 100) : 0;
+    return `<section class="home-chapter" aria-label="${esc(chapter.name)}">
+      <div class="home-chapter-head">
+        <h2 class="home-chapter-name">${esc(chapter.name)}</h2>
+        <span class="home-chapter-meta">${chapter.sheets.length} ${chapter.sheets.length === 1 ? "sheet" : "sheets"} · ${chapterQuestions} ${chapterQuestions === 1 ? "question" : "questions"} · ${chapterAnswered} answered · ${chapterLeft} left</span>
+      </div>
+      <div class="home-chapter-progress">
+        <div class="home-chapter-bar" role="progressbar" aria-label="${esc(chapter.name)} completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${chapterPct}" aria-valuetext="${chapterAnswered} of ${chapterQuestions} answered">
+          <div class="home-chapter-fill" style="width:${chapterPct}%"></div>
+        </div>
+        <span class="home-chapter-pct">${chapterPct}% complete</span>
+      </div>
+      <div class="home-chapter-stats">
+        <span class="home-chapter-stat"><strong>${chapterQuestions}</strong> total</span>
+        <span class="home-chapter-stat"><strong>${chapterAnswered}</strong> answered</span>
+        <span class="home-chapter-stat"><strong>${chapterLeft}</strong> left</span>
+        <span class="home-chapter-stat home-chapter-stat--right"><strong>${chapterRight}</strong> right</span>
+        <span class="home-chapter-stat home-chapter-stat--wrong"><strong>${chapterWrong}</strong> wrong</span>
+        <span class="home-chapter-stat home-chapter-stat--hard"><strong>${chapterHard}</strong> hard</span>
+        <span class="home-chapter-stat"><strong>${chapterAccuracy}%</strong> accuracy</span>
+      </div>
+      <div class="home-sheet-grid">${sheetHtml}</div>
+    </section>`;
+  }
+
+  function renderHomeHierarchy(hierarchy) {
+    return hierarchy.map((subject) => `<div class="home-subject">
+      <div class="home-subject-label">${esc(subject.name)}</div>
+      ${subject.chapters.map(renderHomeChapterSection).join("")}
+    </div>`).join("");
+  }
+
   function renderHome() {
     if (state.sheets.length === 0) {
       els.arenaInner.innerHTML = `
         <div class="empty-state">
           <div class="empty-kicker">Sheet Library</div>
           <h1 class="empty-title">No sheets yet.</h1>
-          <p class="empty-text">Import a Sheet JSON file from the sidebar to start practising.</p>
+          <p class="empty-text">Import a Sheet JSON file from the sidebar to start practising. Add "sheetType": "pyq" to put a sheet in the PYQ section.</p>
         </div>`;
       return;
     }
 
-    let chapterCount = 0;
-    let sheetCount = 0;
-    let questionCount = 0;
-    let answeredCount = 0;
+    const chapterKeys = new Set();
+    for (const sheet of state.sheets) chapterKeys.add(chapterKeyFor(sheet.subject, sheet.chapterId));
+    const allStats = computeStats(state.sheets.flatMap((sheet) => sheet.questions));
+    const chapterCount = chapterKeys.size;
+    const sheetCount = state.sheets.length;
+    const questionCount = allStats.total;
+    const answeredCount = allStats.answered;
 
-    const subjectHtml = state.hierarchy.map((subject) => {
-      const chapterHtml = subject.chapters.map((chapter) => {
-        let chapterQuestions = 0;
-        let chapterAnswered = 0;
-        const sheetHtml = chapter.sheets.map((sheet) => {
-          const stats = computeStats(sheet.questions);
-          chapterQuestions += stats.total;
-          chapterAnswered += stats.answered;
-          sheetCount += 1;
-          const complete = stats.total > 0 && stats.answered === stats.total;
-          const started = stats.answered > 0;
-          const label = complete ? "Review" : started ? "Continue" : "Start";
-          return `<button type="button" class="home-sheet${complete ? " is-complete" : ""}" data-home-sheet="${esc(sheet.sheetId)}" title="${esc(`${label} ${sheet.sheetName}`)}">
-            <span class="home-sheet-main">
-              <span class="home-sheet-name">${esc(sheet.sheetName)}</span>
-              <span class="home-sheet-meta">${stats.answered} of ${stats.total} answered</span>
-            </span>
-            <span class="home-sheet-action">${label}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></span>
-          </button>`;
-        }).join("");
-        chapterCount += 1;
-        questionCount += chapterQuestions;
-        answeredCount += chapterAnswered;
-        return `<section class="home-chapter" aria-label="${esc(chapter.name)}">
-          <div class="home-chapter-head">
-            <h2 class="home-chapter-name">${esc(chapter.name)}</h2>
-            <span class="home-chapter-meta">${chapter.sheets.length} ${chapter.sheets.length === 1 ? "sheet" : "sheets"} · ${chapterQuestions} ${chapterQuestions === 1 ? "question" : "questions"} · ${chapterAnswered} answered</span>
-          </div>
-          <div class="home-sheet-grid">${sheetHtml}</div>
-        </section>`;
-      }).join("");
-      return `<div class="home-subject">
-        <div class="home-subject-label">${esc(subject.name)}</div>
-        ${chapterHtml}
-      </div>`;
-    }).join("");
+    const split = splitHierarchy(state.sheets);
+    const regularHtml = renderHomeHierarchy(split.regular);
+    const pyqSheetCount = state.sheets.filter(isPyqSheet).length;
+    const pyqQuestionCount = state.sheets.filter(isPyqSheet).reduce((sum, sheet) => sum + sheet.questions.length, 0);
+    const pyqHtml = split.pyq.length > 0
+      ? renderHomeHierarchy(split.pyq)
+      : '<p class="home-pyq-empty">No PYQ sheets yet. Import a sheet JSON with "sheetType": "pyq" and add a "year" to each question.</p>';
 
     els.arenaInner.innerHTML = `
       <div class="home">
@@ -2699,10 +2904,19 @@
             <span><strong>${sheetCount}</strong> ${sheetCount === 1 ? "sheet" : "sheets"}</span>
             <span><strong>${questionCount}</strong> ${questionCount === 1 ? "question" : "questions"}</span>
             <span><strong>${answeredCount}</strong> answered</span>
+            <span><strong>${questionCount - answeredCount}</strong> left</span>
           </div>
         </header>
         ${renderHomeAuth()}
-        ${subjectHtml}
+        ${regularHtml}
+        <section class="home-pyq" aria-label="Previous Year Questions">
+          <header class="home-pyq-head">
+            <div class="home-kicker">PYQ Section</div>
+            <h2 class="home-pyq-title">Previous Year Questions</h2>
+            <p class="home-pyq-text">Chapterwise previous year questions with exam year. ${pyqSheetCount} ${pyqSheetCount === 1 ? "sheet" : "sheets"} · ${pyqQuestionCount} ${pyqQuestionCount === 1 ? "question" : "questions"}.</p>
+          </header>
+          ${pyqHtml}
+        </section>
       </div>`;
   }
 
@@ -2757,6 +2971,10 @@
     const selected = record && Number.isInteger(record.selectedOption) ? record.selectedOption : null;
     const hasHindi = Boolean(question.hi && question.hi.trim());
     const useHindi = state.language === "hi" && hasHindi;
+    const yearLabel = [question.exam, question.year]
+      .filter((part) => part && String(part).trim())
+      .map((part) => String(part).trim())
+      .join(" ");
     const questionText = useHindi ? question.hi : question.en;
     const imageUrl = question.imageUrl ? safeImageUrl(question.imageUrl) : "";
 
@@ -2796,6 +3014,7 @@
         <div class="q-head-left">
           <div class="q-number"><span class="q-number-main">Q${question.qNo}</span><span class="q-number-of">of ${sheet.questions.length}</span></div>
           <span class="q-topic">${esc(question.topic || "General")}</span>
+          ${yearLabel ? `<span class="q-year" title="Previous year question">${esc(yearLabel)}</span>` : ""}
         </div>
         <div class="q-tools">
           ${state.timedPractice ? `
@@ -2845,6 +3064,10 @@
           </div>
           <div class="solution-content">${solutionHtml}</div>
         </div>
+      </section>
+      <section class="user-note-box" aria-label="Your note">
+        <label class="user-note-label" for="userNoteInput">Your note</label>
+        <textarea id="userNoteInput" class="user-note-input" rows="3" placeholder="Write your note for this question..." data-user-note>${esc(record && record.userNote ? record.userNote : "")}</textarea>
       </section>`;
   }
 
@@ -2860,6 +3083,7 @@
     els.nextBtn.disabled = !canNavigate;
     els.solutionBtn.disabled = !question;
     els.resetBtn.disabled = !question;
+    if (els.editSheetBtn) els.editSheetBtn.disabled = !state.practicing || !getSheet(state.activeSheetId);
     const solutionOpen = Boolean(question && state.noteOpen);
     els.solutionBtn.classList.toggle("is-active", solutionOpen);
     els.solutionBtn.setAttribute("aria-expanded", String(solutionOpen));
@@ -3216,6 +3440,7 @@
     bindClick(els.nextBtn, () => navigate(1));
     bindClick(els.solutionBtn, () => toggleNote());
     bindClick(els.resetBtn, resetCurrent);
+    bindClick(els.editSheetBtn, handleEditSheetClick);
     bindClick(els.importBtn, handleImportClick);
     bindClick(els.exportBtn, exportProgress);
     bindClick(els.syncBtn, manualCloudSync);
@@ -3224,6 +3449,15 @@
     els.importFile.addEventListener("change", onImportFileSelected);
     els.codeForm.addEventListener("submit", onCodeFormSubmit);
     els.codeCancelBtn.addEventListener("click", () => closeCodeDialog(null));
+    els.editCancelBtn.addEventListener("click", () => closeEditDialog(null));
+    els.editDialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      closeEditDialog(null);
+    });
+    els.editForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      closeEditDialog(els.editTextarea.value);
+    });
     els.codeDialog.addEventListener("cancel", (event) => {
       event.preventDefault();
       closeCodeDialog(null);
@@ -3232,6 +3466,18 @@
     els.statusTabs.addEventListener("click", onStatusClick);
     els.arenaInner.addEventListener("click", onArenaClick);
     els.arenaInner.addEventListener("error", onArenaImageError, true);
+    els.arenaInner.addEventListener("input", (event) => {
+      const target = event.target;
+      if (target && target.matches && target.matches("[data-user-note]") && els.arenaInner.contains(target)) {
+        saveUserNoteValue(target.value, false);
+      }
+    });
+    els.arenaInner.addEventListener("change", (event) => {
+      const target = event.target;
+      if (target && target.matches && target.matches("[data-user-note]") && els.arenaInner.contains(target)) {
+        saveUserNoteValue(target.value, true);
+      }
+    });
     els.paletteGrid.addEventListener("click", onPaletteClick);
 
     els.openLeftBtn.addEventListener("click", () => openDrawer("left"));

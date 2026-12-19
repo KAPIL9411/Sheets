@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS user_progress (
   attempts INTEGER NOT NULL DEFAULT 0,
   last_attempted_at TEXT,
   updated_at TEXT NOT NULL,
+  user_note TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (user_id, question_id),
   FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 );

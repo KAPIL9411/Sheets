@@ -5,17 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#121417" id="themeColorMeta">
-  <title>SSC Maths — Sheet Practice</title>
+  <title>SheetsPractice — SSC Maths Sheet Practice</title>
   <meta name="description" content="A quiet, keyboard-first workspace for SSC Maths sheet practice.">
-  <link rel="icon" href="/favicon.ico?v=2" sizes="any">
-  <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
-  <link rel="icon" href="/icons/favicon-32.png?v=2" type="image/png" sizes="32x32">
-  <link rel="icon" href="/icons/icon-192.png?v=2" type="image/png" sizes="192x192">
-  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=2">
-  <link rel="manifest" href="/site.webmanifest?v=2">
+  <link rel="icon" href="/favicon.ico?v=4" sizes="any">
+  <link rel="icon" href="/favicon.svg?v=4" type="image/svg+xml">
+  <link rel="icon" href="/icons/sheetspractice-favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="icon" href="/icons/sheetspractice-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="/icons/sheetspractice-apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest?v=4">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="SSC Maths">
+  <meta name="apple-mobile-web-app-title" content="SheetsPractice">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -36,8 +36,8 @@
     <!-- ───────────── Left sidebar ───────────── -->
     <aside class="sidebar sidebar--left" id="leftSidebar" aria-label="Sheet library and filters">
       <div class="brand-row">
-        <div class="brand" aria-label="SSC Maths Sheet Practice">
-          <img class="brand-mark brand-mark--img" src="/favicon.svg?v=2" alt="" width="36" height="36">
+        <div class="brand" aria-label="SheetsPractice — SSC Maths Sheet Practice">
+          <img class="brand-mark brand-mark--img" src="/icons/sheetspractice-logo.png" alt="SheetsPractice logo" width="36" height="36">
           <span class="brand-copy">
             <span class="brand-title">SSC MATHS</span>
             <span class="brand-sub">Sheet Practice</span>
@@ -162,6 +162,10 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4.5 15a8 8 0 1 0 1.4-8.5L4 10"/></svg>
               <span>Reset Question</span>
             </button>
+            <button type="button" id="editSheetBtn" class="nav-btn nav-btn--text" title="Edit this sheet (secret code required)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16v4ZM14 6l4 4"/></svg>
+              <span>Edit Sheet</span>
+            </button>
           </div>
         </div>
         <span id="srStatus" class="sr-only" aria-live="polite" aria-atomic="true"></span>
@@ -212,6 +216,21 @@
       <div class="code-dialog-actions">
         <button type="button" id="codeCancelBtn" class="code-btn">Cancel</button>
         <button type="submit" id="codeSubmitBtn" class="code-btn code-btn--primary">Unlock</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="code-dialog edit-dialog" id="editDialog" aria-labelledby="editDialogTitle">
+    <form id="editForm" novalidate>
+      <div class="code-dialog-head">
+        <h2 id="editDialogTitle">Edit Sheet</h2>
+      </div>
+      <p class="code-dialog-text" id="editDialogText">Edit the sheet JSON below, then save. Question answer uses 0 = A, 1 = B, 2 = C, 3 = D.</p>
+      <textarea id="editTextarea" class="edit-textarea" spellcheck="false"></textarea>
+      <p class="code-dialog-error" id="editError" role="alert" hidden></p>
+      <div class="code-dialog-actions">
+        <button type="button" id="editCancelBtn" class="code-btn">Cancel</button>
+        <button type="submit" id="editSubmitBtn" class="code-btn code-btn--primary">Save Sheet</button>
       </div>
     </form>
   </dialog>
