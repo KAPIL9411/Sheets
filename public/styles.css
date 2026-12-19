@@ -3387,7 +3387,8 @@ kbd {
   line-height: 1.2;
   letter-spacing: 0.07em;
   text-transform: uppercase;
-  white-space: nowrap;
+  max-width: 100%;
+  white-space: normal;
 }
 
 .home-pyq {
@@ -3434,3 +3435,90 @@ kbd {
   gap: 6px;
 }
 
+
+/* ── Sheets / PYQ view toggle ──────────────────────────────────────────── */
+
+.view-toggle {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+}
+
+.view-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-2);
+  font-family: var(--font-head);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s var(--ease), color 0.15s var(--ease);
+}
+
+.view-toggle-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.view-toggle-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.view-toggle-btn.is-active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.view-toggle-btn.is-active:hover {
+  background: var(--accent-hover);
+  color: var(--accent-ink);
+}
+
+.view-toggle-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: var(--track);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+}
+
+.view-toggle-btn.is-active .view-toggle-count {
+  background: rgba(0, 0, 0, 0.2);
+  color: inherit;
+}
+
+.chapter-list .view-toggle {
+  display: flex;
+  margin-bottom: 12px;
+}
+
+.chapter-list .view-toggle-btn {
+  flex: 1 1 0;
+  padding: 7px 8px;
+}
+
+.home-view-bar {
+  display: flex;
+  margin-top: 20px;
+}

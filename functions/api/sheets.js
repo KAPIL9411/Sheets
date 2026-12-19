@@ -157,7 +157,7 @@ function sanitizeSheet(raw) {
     let year = "";
     if (item.year !== undefined && item.year !== null) {
       if (typeof item.year === "number" && Number.isFinite(item.year)) year = String(Math.trunc(item.year));
-      else year = optionalText(item.year, `questions[${index}].year`, 20);
+      else year = optionalText(item.year, `questions[${index}].year`, 80).replace(/^\[(.*)\]$/, "$1").trim();
     }
     const exam = optionalText(item.exam, `questions[${index}].exam`, 120);
 

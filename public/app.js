@@ -118,6 +118,7 @@
     noteOpen: false,
     leftCollapsed: false,
     timedPractice: false,
+    sheetView: "sheets",
     drawer: null,
     drawerTrigger: null,
     auth: {
@@ -409,7 +410,7 @@
       let year = "";
       if (item.year !== undefined && item.year !== null) {
         if (typeof item.year === "number" && Number.isFinite(item.year)) year = String(Math.trunc(item.year));
-        else year = optionalText(item.year, `questions[${index}].year`, 20);
+        else year = optionalText(item.year, `questions[${index}].year`, 80).replace(/^\[(.*)\]$/, "$1").trim();
       }
       const exam = optionalText(item.exam, `questions[${index}].exam`, 120);
 
@@ -556,6 +557,7 @@
         : null,
       leftCollapsed: safe.leftCollapsed === true,
       timedPractice: safe.timedPractice === true,
+      sheetView: safe.sheetView === "pyq" ? "pyq" : "sheets",
     };
   }
 
@@ -567,6 +569,7 @@
       expandedChapters: Array.from(state.expanded),
       leftCollapsed: state.leftCollapsed,
       timedPractice: state.timedPractice,
+      sheetView: state.sheetView,
     });
   }
 
@@ -611,10 +614,18 @@
   }
 
   function getSheetYears(sheet) {
-    const years = Array.from(new Set(sheet.questions.map((question) => (question.year || "").trim()).filter(Boolean)));
-    if (years.length === 0) return "";
-    if (years.every((year) => /^\d{4}$/.test(year))) years.sort((a, b) => Number(a) - Number(b));
-    if (years.length <= 3) return years.join(", ");
+    const labels = Array.from(new Set(sheet.questions.map((question) => (question.year || "").trim()).filter(Boolean)));
+    if (labels.length === 0) return "";
+    const years = Array.from(new Set(labels
+      .map((label) => {
+        const match = label.match(/\b(?:19|20)\d{2}\b/);
+        return match ? match[0] : "";
+      })
+      .filter(Boolean)));
+    if (years.length === 0) return labels.length <= 3 ? labels.join(", ") : `${labels.length} papers`;
+    if (years.length === 1) return years[0];
+    years.sort((a, b) => Number(a) - Number(b));
+    if (years.length <= 2) return years.join(", ");
     return `${years[0]}–${years[years.length - 1]}`;
   }
 
@@ -2650,23 +2661,48 @@
     return html.join("");
   }
 
+  function sheetViewCounts() {
+    const pyq = state.sheets.filter(isPyqSheet).length;
+    return { sheets: state.sheets.length - pyq, pyq };
+  }
+
+  function renderViewToggle(scope, counts) {
+    const view = state.sheetView === "pyq" ? "pyq" : "sheets";
+    const option = (key, label) => {
+      const active = view === key;
+      return `<button type="button" class="view-toggle-btn${active ? " is-active" : ""}" role="tab" aria-selected="${active}" data-view-toggle="${key}" data-view-scope="${scope}">` +
+        `<span class="view-toggle-label">${label}</span>` +
+        `<span class="view-toggle-count">${counts[key]}</span>` +
+        "</button>";
+    };
+    return `<div class="view-toggle" role="tablist" aria-label="Choose Sheets or PYQ">${option("sheets", "Sheets")}${option("pyq", "PYQ")}</div>`;
+  }
+
+  function setSheetView(view) {
+    const next = view === "pyq" ? "pyq" : "sheets";
+    if (state.sheetView === next) return;
+    state.sheetView = next;
+    saveSettings();
+    renderAll({ scrollTop: !state.practicing });
+    announce(next === "pyq" ? "Showing PYQ sheets." : "Showing practice sheets.");
+  }
+
   function renderSidebar() {
     const activeId = state.activeSheetId;
     if (state.sheets.length === 0) {
       els.chapterList.innerHTML = '<p class="side-empty">No sheets found. Import a Sheet JSON file below.</p>';
     } else {
       const split = splitHierarchy(state.sheets);
-      const html = [];
+      const view = state.sheetView === "pyq" ? "pyq" : "sheets";
+      const html = [renderViewToggle("sidebar", sheetViewCounts())];
       const counter = { value: 0 };
-      if (split.regular.length > 0) html.push(renderSidebarTree(split.regular, activeId, counter));
-      html.push('<div class="pyq-block">');
-      html.push('<div class="pyq-label"><span class="pyq-label-tag">PYQ</span> Previous Year Questions</div>');
-      if (split.pyq.length > 0) {
-        html.push(renderSidebarTree(split.pyq, activeId, counter));
+      if (view === "pyq") {
+        if (split.pyq.length > 0) html.push(renderSidebarTree(split.pyq, activeId, counter));
+        else html.push('<p class="side-empty">No PYQ sheets yet. Import a sheet with "sheetType": "pyq".</p>');
       } else {
-        html.push('<p class="side-empty">No PYQ sheets yet. Import a sheet with "sheetType": "pyq".</p>');
+        if (split.regular.length > 0) html.push(renderSidebarTree(split.regular, activeId, counter));
+        else html.push('<p class="side-empty">No practice sheets yet. Import a Sheet JSON file below.</p>');
       }
-      html.push('</div>');
       els.chapterList.innerHTML = html.join("");
     }
     renderStatusTabs();
@@ -2789,7 +2825,7 @@
       if (isCurrent) classes.push("is-current");
 
       const labels = [`Question ${question.qNo}`, status === "right" ? "Right" : status === "wrong" ? "Wrong" : "Unsolved"];
-      if (question.year) labels.push(`Year ${question.year}`);
+      if (question.year) labels.push(/^\d{4}$/.test(question.year) ? `Year ${question.year}` : question.year);
       if (record && record.isHard) labels.push("Hard");
       if (record && record.isBookmarked) labels.push("Bookmarked");
       if (isCurrent) labels.push("Current");
@@ -2886,12 +2922,25 @@
     const answeredCount = allStats.answered;
 
     const split = splitHierarchy(state.sheets);
+    const view = state.sheetView === "pyq" ? "pyq" : "sheets";
+    const viewCounts = sheetViewCounts();
     const regularHtml = renderHomeHierarchy(split.regular);
-    const pyqSheetCount = state.sheets.filter(isPyqSheet).length;
+    const pyqSheetCount = viewCounts.pyq;
     const pyqQuestionCount = state.sheets.filter(isPyqSheet).reduce((sum, sheet) => sum + sheet.questions.length, 0);
     const pyqHtml = split.pyq.length > 0
       ? renderHomeHierarchy(split.pyq)
       : '<p class="home-pyq-empty">No PYQ sheets yet. Import a sheet JSON with "sheetType": "pyq" and add a "year" to each question.</p>';
+    const sheetsHtml = regularHtml || '<p class="home-pyq-empty">No practice sheets yet. Import a Sheet JSON file from the sidebar.</p>';
+    const bodyHtml = view === "pyq"
+      ? `<section class="home-pyq" aria-label="Previous Year Questions">
+          <header class="home-pyq-head">
+            <div class="home-kicker">PYQ Section</div>
+            <h2 class="home-pyq-title">Previous Year Questions</h2>
+            <p class="home-pyq-text">Chapterwise previous year questions with exam year. ${pyqSheetCount} ${pyqSheetCount === 1 ? "sheet" : "sheets"} · ${pyqQuestionCount} ${pyqQuestionCount === 1 ? "question" : "questions"}.</p>
+          </header>
+          ${pyqHtml}
+        </section>`
+      : sheetsHtml;
 
     els.arenaInner.innerHTML = `
       <div class="home">
@@ -2908,15 +2957,8 @@
           </div>
         </header>
         ${renderHomeAuth()}
-        ${regularHtml}
-        <section class="home-pyq" aria-label="Previous Year Questions">
-          <header class="home-pyq-head">
-            <div class="home-kicker">PYQ Section</div>
-            <h2 class="home-pyq-title">Previous Year Questions</h2>
-            <p class="home-pyq-text">Chapterwise previous year questions with exam year. ${pyqSheetCount} ${pyqSheetCount === 1 ? "sheet" : "sheets"} · ${pyqQuestionCount} ${pyqQuestionCount === 1 ? "question" : "questions"}.</p>
-          </header>
-          ${pyqHtml}
-        </section>
+        <div class="home-view-bar">${renderViewToggle("home", viewCounts)}</div>
+        ${bodyHtml}
       </div>`;
   }
 
@@ -2971,10 +3013,14 @@
     const selected = record && Number.isInteger(record.selectedOption) ? record.selectedOption : null;
     const hasHindi = Boolean(question.hi && question.hi.trim());
     const useHindi = state.language === "hi" && hasHindi;
-    const yearLabel = [question.exam, question.year]
-      .filter((part) => part && String(part).trim())
-      .map((part) => String(part).trim())
-      .join(" ");
+    const yearText = question.year ? String(question.year).trim() : "";
+    const examText = question.exam ? String(question.exam).trim() : "";
+    let yearLabel = "";
+    if (examText && yearText) {
+      yearLabel = yearText.toLowerCase().startsWith(examText.toLowerCase()) ? yearText : `${examText} ${yearText}`;
+    } else {
+      yearLabel = yearText || examText;
+    }
     const questionText = useHindi ? question.hi : question.en;
     const imageUrl = question.imageUrl ? safeImageUrl(question.imageUrl) : "";
 
@@ -3227,6 +3273,13 @@
     const target = eventElement(event);
     if (!target) return;
 
+    const viewToggle = target.closest("[data-view-toggle]");
+    if (viewToggle && els.chapterList.contains(viewToggle)) {
+      if (event.detail > 0) viewToggle.blur();
+      setSheetView(viewToggle.getAttribute("data-view-toggle"));
+      return;
+    }
+
     const toggle = target.closest("[data-chapter-toggle]");
     if (toggle && els.chapterList.contains(toggle)) {
       const key = toggle.getAttribute("data-chapter-toggle");
@@ -3265,6 +3318,13 @@
   function onArenaClick(event) {
     const target = eventElement(event);
     if (!target) return;
+
+    const viewToggle = target.closest("[data-view-toggle]");
+    if (viewToggle && els.arenaInner.contains(viewToggle)) {
+      if (event.detail > 0) viewToggle.blur();
+      setSheetView(viewToggle.getAttribute("data-view-toggle"));
+      return;
+    }
 
     const homeSheet = target.closest("[data-home-sheet]");
     if (homeSheet && els.arenaInner.contains(homeSheet)) {
@@ -3510,6 +3570,7 @@
     state.language = settings.language;
     state.leftCollapsed = settings.leftCollapsed;
     state.timedPractice = settings.timedPractice;
+    state.sheetView = settings.sheetView;
     sheetCode = loadSheetCode();
     state.customSheets = loadCustomSheets();
     setSheets(mergeSheets(getBaseSheets(), state.customSheets));

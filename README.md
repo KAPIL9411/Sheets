@@ -176,8 +176,8 @@ Add `"sheetType": "pyq"` to a sheet to place it in the **PYQ Section** on the ho
     {
       "id": "pnl-pyq-001",
       "topic": "Profit & Loss",
-      "year": "2023",
-      "exam": "SSC CGL",
+      "year": "SSC MTS 2024 (12 Nov 2024, S2)",
+      "exam": "SSC MTS",
       "en": "An article is sold at a profit of 20%. If the cost price is ₹450, find the selling price.",
       "hi": "एक वस्तु 20% लाभ पर बेची जाती है। यदि क्रय मूल्य ₹450 है, तो विक्रय मूल्य ज्ञात कीजिए।",
       "options": ["₹520", "₹540", "₹560", "₹580"],
@@ -189,7 +189,7 @@ Add `"sheetType": "pyq"` to a sheet to place it in the **PYQ Section** on the ho
 ```
 
 - Use one PYQ sheet per chapter (for example 100 questions in one sheet). Give every question a unique `id`.
-- Put the year as text or number, for example `"year": 2023` or `"year": "2023"`. `exam` is optional, for example `"SSC CGL"` or `"SSC CHSL"`.
+- Put the year as text or number, for example `"year": 2023` or `"year": "2023"`. You can also put the full exam and date, for example `"year": "SSC MTS 2024 (12 Nov 2024, S2)"`. In that case leave `exam` empty, or set it to the same exam name; it is not repeated on the badge. `exam` is optional, for example `"SSC CGL"` or `"SSC CHSL"`.
 - Re-import the file with the same `sheetId` to update the PYQ sheet. To add more questions to the same chapter later, use a new `sheetId` with the same `subject`, `chapterId` and `chapterName`.
 
 Rules:
