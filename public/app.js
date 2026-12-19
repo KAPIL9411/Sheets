@@ -1946,7 +1946,7 @@
       return;
     }
     const previewHtml = np.imageExists
-      ? `<figure class="note-photo-preview"><button type="button" class="note-photo-open" data-open-photo aria-label="Open handwritten solution photo for question ${esc(String(question.qNo))}" title="Click to open full photo"><img src="/api/note-image?questionId=${encodeURIComponent(np.questionId)}&v=${encodeURIComponent(np.imageUpdatedAt)}" alt="Handwritten solution for question ${esc(String(question.qNo))}"></button><figcaption>Saved to cloud · Click photo to open</figcaption></figure>`
+      ? `<figure class="note-photo-preview"><button type="button" class="note-photo-open" data-open-photo aria-label="Open handwritten solution photo for question ${esc(String(question.qNo))}" title="Click to open full photo"><img src="/api/note-image?questionId=${encodeURIComponent(np.questionId)}&v=${encodeURIComponent(np.imageUpdatedAt)}" alt="Handwritten solution for question ${esc(String(question.qNo))}"></button><figcaption><span>Saved to cloud · Click photo to open</span><button type="button" class="note-photo-delete" data-delete-photo>Delete photo</button></figcaption></figure>`
       : '<p class="note-photo-empty">No handwritten solution photo yet.</p>';
     let qrHtml = "";
     if (np.status === "ready" && np.url) {
@@ -1986,6 +1986,34 @@
       else els.photoDialog.removeAttribute("open");
     }
     if (els.photoDialogImg) els.photoDialogImg.removeAttribute("src");
+  }
+
+  async function deleteNotePhoto(question) {
+    if (!question || !state.auth.user) return;
+    if (!window.confirm("Delete the handwritten solution photo for this question?")) return;
+    const np = state.notePhoto;
+    const seq = np.seq;
+    try {
+      const res = await fetch(`/api/note-image?questionId=${encodeURIComponent(question.id)}`, {
+        method: "DELETE",
+        headers: { Accept: "application/json" },
+        credentials: "same-origin",
+      });
+      const data = await readJsonSafe(res);
+      if (seq !== np.seq || state.activeQuestionId !== question.id) return;
+      if (!res.ok || !data || !data.ok) {
+        showToast((data && data.message) || "Could not delete the photo. Try again.", 3600);
+        return;
+      }
+      closeNotePhotoViewer();
+      np.imageExists = false;
+      np.imageUpdatedAt = "";
+      renderNotePhoto();
+      showToast("Handwritten solution photo deleted.", 3000);
+    } catch (error) {
+      if (seq !== np.seq || state.activeQuestionId !== question.id) return;
+      showToast("Could not delete the photo. Check your internet connection.", 3600);
+    }
   }
 
   function syncNotePhoto() {
@@ -3792,6 +3820,11 @@
 
     els.arenaInner.addEventListener("click", (event) => {
       const target = eventElement(event);
+      const deleteBtn = target ? target.closest("[data-delete-photo]") : null;
+      if (deleteBtn && els.arenaInner.contains(deleteBtn)) {
+        deleteNotePhoto(state.practicing ? getActiveQuestion() : null);
+        return;
+      }
       const trigger = target ? target.closest("[data-open-photo]") : null;
       if (!trigger || !els.arenaInner.contains(trigger)) return;
       const img = trigger.querySelector("img");

@@ -5,6 +5,7 @@
  * GET  /api/note-image?questionId=...&meta=1   Signed-in owner only. Returns photo metadata as JSON.
  * POST /api/note-image?token=...               Phone upload using a token from the QR code.
  *                                              Body: raw JPEG bytes (compressed on the phone).
+ * DELETE /api/note-image?questionId=...        Signed-in owner only. Deletes the saved photo.
  *
  * Photos are stored in D1 as base64 JPEG, one per Google account and question.
  * A new upload replaces the old photo for the same question.
@@ -115,6 +116,39 @@ export async function onRequestGet({ request, env }) {
     });
   } catch (error) {
     return dbError(error, "read");
+  }
+}
+
+export async function onRequestDelete({ request, env }) {
+  if (!hasDatabase(env)) {
+    return fail(503, "db_not_configured", "The D1 binding DB is not configured for this Pages project.");
+  }
+
+  let user;
+  try {
+    user = await getSessionUser(request, env);
+  } catch (error) {
+    return dbError(error, "auth");
+  }
+  if (!user) {
+    return fail(401, "unauthorized", "Sign in with Google to delete saved photos.");
+  }
+
+  const url = new URL(request.url);
+  const questionId = (url.searchParams.get("questionId") || "").trim();
+  if (!questionId || questionId.length > MAX_QUESTION_ID_LENGTH) {
+    return fail(400, "invalid_question", "questionId is required.");
+  }
+
+  try {
+    const result = await env.DB
+      .prepare("DELETE FROM note_images WHERE user_id = ? AND question_id = ?")
+      .bind(user.id, questionId)
+      .run();
+    const deleted = Boolean(result && result.meta && Number(result.meta.changes || 0) > 0);
+    return json({ ok: true, deleted, questionId });
+  } catch (error) {
+    return dbError(error, "delete");
   }
 }
 
