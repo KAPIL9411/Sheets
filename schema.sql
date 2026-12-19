@@ -90,3 +90,34 @@ CREATE INDEX IF NOT EXISTS idx_sheet_questions_sheet_position
 
 CREATE INDEX IF NOT EXISTS idx_sheet_questions_question
   ON sheet_questions (question_id);
+
+-- Handwritten solution photos saved from a phone through a QR code.
+-- One image per Google account and question. The image is stored as base64
+-- JPEG after client-side compression, so a row stays far below D1's 2 MB limit.
+CREATE TABLE IF NOT EXISTS note_images (
+  user_id TEXT NOT NULL,
+  question_id TEXT NOT NULL,
+  mime TEXT NOT NULL DEFAULT 'image/jpeg',
+  data_base64 TEXT NOT NULL,
+  byte_size INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, question_id),
+  FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
+
+-- Short-lived upload tokens shown inside the per-question QR code.
+-- Only the SHA-256 hash of a token is stored.
+CREATE TABLE IF NOT EXISTS note_upload_tokens (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  question_id TEXT NOT NULL,
+  sheet_id TEXT NOT NULL DEFAULT '',
+  chapter_id TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_note_upload_tokens_expires
+  ON note_upload_tokens (expires_at);

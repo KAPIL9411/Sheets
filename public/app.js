@@ -149,6 +149,20 @@
       retryTimer: null,
       retryDelay: 15000,
     },
+    notePhoto: {
+      questionId: "",
+      userId: "",
+      token: "",
+      url: "",
+      expiresAt: 0,
+      status: "idle",
+      error: "",
+      imageExists: false,
+      imageUpdatedAt: "",
+      metaReady: false,
+      seq: 0,
+      timer: null,
+    },
   };
 
   // ── Small utilities ────────────────────────────────────────────────────
@@ -1780,6 +1794,213 @@
     }
   }
 
+  // ── Handwritten solution photo via QR ──────────────────────────────────
+
+  function makeQrSvg(text) {
+    if (typeof window.qrcode !== "function") return "";
+    try {
+      const qr = window.qrcode(0, "M");
+      qr.addData(text);
+      qr.make();
+      const count = qr.getModuleCount();
+      const quiet = 2;
+      let path = "";
+      for (let row = 0; row < count; row += 1) {
+        for (let col = 0; col < count; col += 1) {
+          if (qr.isDark(row, col)) path += `M${col + quiet} ${row + quiet}h1v1h-1z`;
+        }
+      }
+      const size = count + quiet * 2;
+      return `<svg viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges" role="img" aria-label="QR code to add a handwritten solution from your phone" style="fill:none;stroke:none;width:100%;height:100%"><rect width="${size}" height="${size}" style="fill:#ffffff;stroke:none"/><path d="${path}" style="fill:#000000;stroke:none"/></svg>`;
+    } catch (error) {
+      return "";
+    }
+  }
+
+  function stopNotePhotoTimer() {
+    if (state.notePhoto.timer !== null) {
+      window.clearInterval(state.notePhoto.timer);
+      state.notePhoto.timer = null;
+    }
+  }
+
+  function resetNotePhoto(questionId, userId) {
+    stopNotePhotoTimer();
+    const np = state.notePhoto;
+    np.seq += 1;
+    np.questionId = questionId || "";
+    np.userId = userId || "";
+    np.token = "";
+    np.url = "";
+    np.expiresAt = 0;
+    np.status = "idle";
+    np.error = "";
+    np.imageExists = false;
+    np.imageUpdatedAt = "";
+    np.metaReady = false;
+  }
+
+  async function loadNotePhotoToken(question) {
+    const np = state.notePhoto;
+    const seq = np.seq;
+    const sheet = getActiveSheet();
+    try {
+      const res = await fetch("/api/note-upload-token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          questionId: question.id,
+          sheetId: sheet ? sheet.sheetId : "",
+          chapterId: sheet ? sheet.chapterId : "",
+        }),
+      });
+      const data = await readJsonSafe(res);
+      if (seq !== np.seq || state.activeQuestionId !== question.id) return;
+      if (!res.ok || !data || !data.ok || typeof data.url !== "string") {
+        np.status = "error";
+        np.error = (data && data.message) || "QR code is not available right now.";
+        renderNotePhoto();
+        return;
+      }
+      np.token = typeof data.token === "string" ? data.token : "";
+      np.url = data.url;
+      np.expiresAt = Date.parse(data.expiresAt || "") || 0;
+      np.status = "ready";
+      np.error = "";
+      renderNotePhoto();
+    } catch (error) {
+      if (seq !== np.seq || state.activeQuestionId !== question.id) return;
+      np.status = "error";
+      np.error = "Could not create the QR code. Check your internet connection.";
+      renderNotePhoto();
+    }
+  }
+
+  async function refreshNotePhotoMeta() {
+    const np = state.notePhoto;
+    const question = state.practicing ? getActiveQuestion() : null;
+    if (!question || !state.auth.user || np.questionId !== question.id) return;
+    const seq = np.seq;
+    try {
+      const res = await fetch(`/api/note-image?questionId=${encodeURIComponent(question.id)}&meta=1`, {
+        headers: { Accept: "application/json" },
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      const data = await readJsonSafe(res);
+      if (seq !== np.seq || state.activeQuestionId !== question.id) return;
+      if (!res.ok || !data || !data.ok) return;
+      const exists = Boolean(data.exists);
+      const updatedAt = typeof data.updatedAt === "string" ? data.updatedAt : "";
+      const changed = exists !== np.imageExists || updatedAt !== np.imageUpdatedAt;
+      const firstCheck = !np.metaReady;
+      np.metaReady = true;
+      np.imageExists = exists;
+      np.imageUpdatedAt = updatedAt;
+      if (changed && !firstCheck && exists) {
+        showToast("Handwritten solution photo saved to this question.", 3600);
+      }
+      if (changed) renderNotePhoto();
+    } catch (error) {
+      /* Offline or temporary network error; the next poll retries. */
+    }
+  }
+
+  function startNotePhotoTimer() {
+    stopNotePhotoTimer();
+    state.notePhoto.timer = window.setInterval(() => {
+      const np = state.notePhoto;
+      const question = state.practicing ? getActiveQuestion() : null;
+      if (!question || !state.auth.user || np.questionId !== question.id) {
+        stopNotePhotoTimer();
+        return;
+      }
+      if (document.hidden) return;
+      if (np.expiresAt && np.expiresAt <= Date.now()) {
+        np.status = "loading";
+        np.token = "";
+        np.url = "";
+        np.expiresAt = 0;
+        renderNotePhoto();
+        loadNotePhotoToken(question);
+      }
+      refreshNotePhotoMeta();
+    }, 4500);
+  }
+
+  function renderNotePhoto() {
+    const box = document.getElementById("notePhotoBox");
+    if (!box) return;
+    const np = state.notePhoto;
+    const question = state.practicing ? getActiveQuestion() : null;
+    if (!question) {
+      box.innerHTML = "";
+      return;
+    }
+    if (!state.auth.user) {
+      box.innerHTML = '<p class="note-photo-hint">Sign in with Google to add a handwritten solution photo from your phone.</p>';
+      return;
+    }
+    const previewHtml = np.imageExists
+      ? `<figure class="note-photo-preview"><img src="/api/note-image?questionId=${encodeURIComponent(np.questionId)}&v=${encodeURIComponent(np.imageUpdatedAt)}" alt="Handwritten solution for question ${esc(String(question.qNo))}"><figcaption>Saved to cloud</figcaption></figure>`
+      : '<p class="note-photo-empty">No handwritten solution photo yet.</p>';
+    let qrHtml = "";
+    if (np.status === "ready" && np.url) {
+      const svg = makeQrSvg(np.url);
+      if (svg) {
+        qrHtml = `<div class="note-qr">${svg}</div>
+          <div class="note-qr-text"><strong>Scan to add photo</strong><span>Scan with your phone camera, then take a photo of your handwritten solution. It saves with this question.</span></div>`;
+      } else {
+        qrHtml = '<div class="note-qr-text">QR code could not be drawn in this browser.</div>';
+      }
+    } else if (np.status === "error") {
+      qrHtml = `<div class="note-qr-text">${esc(np.error || "QR code is not available right now.")}</div>`;
+    } else {
+      qrHtml = '<div class="note-qr-text">Preparing QR code…</div>';
+    }
+    box.innerHTML = `<div class="note-photo-grid">
+      <div class="note-photo-preview-slot">${previewHtml}</div>
+      <div class="note-qr-row">${qrHtml}</div>
+    </div>`;
+  }
+
+  function syncNotePhoto() {
+    const np = state.notePhoto;
+    const question = state.practicing ? getActiveQuestion() : null;
+    const user = state.auth.user;
+    const activeId = question ? question.id : "";
+    const userId = user ? user.id : "";
+
+    if (!question || !user) {
+      stopNotePhotoTimer();
+      if (np.questionId !== activeId || np.userId !== userId) resetNotePhoto(activeId, userId);
+      renderNotePhoto();
+      return;
+    }
+
+    if (np.questionId !== activeId || np.userId !== userId) {
+      resetNotePhoto(activeId, userId);
+    }
+
+    if (np.status === "ready" && np.expiresAt && np.expiresAt <= Date.now()) {
+      np.status = "loading";
+      np.token = "";
+      np.url = "";
+      np.expiresAt = 0;
+    }
+
+    renderNotePhoto();
+
+    if (np.status === "idle") {
+      np.status = "loading";
+      loadNotePhotoToken(question);
+      refreshNotePhotoMeta();
+      renderNotePhoto();
+    }
+    if (np.timer === null) startNotePhotoTimer();
+  }
+
   function selectOption(index) {
     const question = getActiveQuestion();
     if (!question || !Number.isInteger(index) || index < 0 || index > 3) return;
@@ -3114,6 +3335,7 @@
       <section class="user-note-box" aria-label="Your note">
         <label class="user-note-label" for="userNoteInput">Your note</label>
         <textarea id="userNoteInput" class="user-note-input" rows="3" placeholder="Write your note for this question..." data-user-note>${esc(record && record.userNote ? record.userNote : "")}</textarea>
+        <div class="note-photo" id="notePhotoBox"></div>
       </section>`;
   }
 
@@ -3146,6 +3368,7 @@
     renderMobileBar();
     renderTopProgress();
     renderQuestion();
+    syncNotePhoto();
     updateFullscreenUI();
     renderRight();
     renderFooter();
@@ -3469,6 +3692,10 @@
   }
 
   function onVisibilityChange() {
+    if (!document.hidden) {
+      if (state.notePhoto.status === "ready") refreshNotePhotoMeta();
+      return;
+    }
     if (document.hidden) {
       queueCurrentTime();
       saveProgress();

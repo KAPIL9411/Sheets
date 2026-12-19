@@ -4,7 +4,7 @@ A quiet, keyboard-first practice desk for SSC Maths sheets. Built to run entirel
 
 - **Cloudflare Pages** for the static app (`public/`)
 - **Pages Functions** for `/api/sync` and `/api/health` (`functions/api/`)
-- **Cloudflare D1** for Google account progress and the shared sheet library (`schema.sql`)
+- **Cloudflare D1** for Google account progress, the shared sheet library and handwritten solution photos (`schema.sql`)
 - **Google Sign-In** for account login, with progress keyed to your Google account in D1
 - **Browser `localStorage`** for offline progress cache, imported sheets, settings and the pending sync queue
 
@@ -21,6 +21,7 @@ No build step, no framework, no paid services, no credit card.
 - Instant Right / Wrong feedback, a **Show Solution** button, per-question stopwatch, Hard and Bookmark tags.
 - Dark matte theme by default, with a crisp light theme toggle.
 - Google sign-in with progress saved to D1 per account, JSON sheet import shared across devices, JSON progress export, and batched cloud sync.
+- Handwritten solution photos: each question's note box shows a small QR code. Scan it on a phone, open the camera, take a photo, and it is compressed on the phone and saved to D1 for that question and Google account. A new photo replaces the old one.
 - Keyboard shortcuts for answering, moving, tagging, solutions and language.
 
 ## Run locally
@@ -202,6 +203,17 @@ Rules:
 - Text supports two small helpers: `\frac{a}{b}` for a stacked fraction (write `\\frac` inside JSON) and `**bold**`. All other text is escaped.
 
 Imported sheets are saved to Cloudflare D1 through `/api/sheets` and loaded on every visit from any browser. A local copy is kept under `ssc-custom-sheets-v1` for instant loading; pending uploads retry automatically once the secret code is available in the tab. The built-in library (`public/data/sheets.js`) starts empty, so the sidebar shows the empty state until the first sheet is imported.
+
+### Handwritten solution photos (QR upload)
+
+Sign in with Google, open a question, and look below **Your note**. A small QR code is shown next to the photo area.
+
+1. Scan the QR code with your phone camera. It opens `/note-upload.html` with a short-lived token (2 hours) for that question.
+2. Tap **Open Camera** and take a photo of your handwritten solution. On iPhone this opens the camera directly.
+3. The phone compresses the photo to JPEG (longest side 1600 px, target about 200 KB) and uploads it.
+4. The photo appears in the question's note box. The desktop tab checks for a new photo every few seconds while the question is open.
+
+Photos are stored in D1 (`note_images`, one per Google account and question) and served only to the signed-in owner through `/api/note-image`. Tokens are stored hashed in `note_upload_tokens` and expire after 2 hours. Scan a fresh QR code to add or replace the photo. Run `npm run db:remote` once after updating to create the two new tables.
 
 ### Adding chapterwise sheets
 

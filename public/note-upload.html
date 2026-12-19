@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#121417">
+  <title>Add handwritten solution — SheetsPractice</title>
+  <link rel="icon" href="/favicon.ico?v=4" sizes="any">
+  <link rel="icon" href="/favicon.svg?v=4" type="image/svg+xml">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #121417;
+      --surface: #1b1f25;
+      --surface-2: #222831;
+      --border: #313844;
+      --text: #eef1f5;
+      --text-2: #a7b0bd;
+      --accent: #e6b64a;
+      --accent-ink: #1a1408;
+      --ok: #54c08a;
+      --danger: #ef7a7a;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      line-height: 1.5;
+      padding: calc(22px + env(safe-area-inset-top)) 18px calc(28px + env(safe-area-inset-bottom));
+    }
+    main { max-width: 460px; margin: 0 auto; }
+    .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 22px; }
+    .brand img { width: 34px; height: 34px; border-radius: 8px; }
+    .brand strong { font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-2); }
+    h1 { margin: 0 0 8px; font-size: 25px; line-height: 1.2; }
+    .lead { margin: 0 0 20px; color: var(--text-2); font-size: 15px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+    }
+    .camera-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      min-height: 62px;
+      border: 0;
+      border-radius: 13px;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-size: 18px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .camera-btn:active { transform: scale(0.99); }
+    .camera-btn svg { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 2; }
+    .camera-btn[disabled] { opacity: 0.55; }
+    .file-input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .hint { margin: 12px 0 0; color: var(--text-2); font-size: 13px; text-align: center; }
+    .status { margin: 16px 0 0; font-size: 14px; min-height: 21px; }
+    .status.is-error { color: var(--danger); }
+    .status.is-ok { color: var(--ok); }
+    .status.is-busy { color: var(--accent); }
+    .preview {
+      margin-top: 16px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      background: #fff;
+    }
+    .preview img { display: block; width: 100%; height: auto; max-height: 62vh; object-fit: contain; }
+    .meta { margin: 8px 0 0; color: var(--text-2); font-size: 12px; text-align: center; }
+    .secondary {
+      margin-top: 12px;
+      width: 100%;
+      min-height: 46px;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      background: transparent;
+      color: var(--text);
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .saved { display: none; margin-top: 16px; padding: 12px 14px; border-radius: 12px; background: rgba(84, 192, 138, 0.12); border: 1px solid rgba(84, 192, 138, 0.35); color: #a8e6c4; font-size: 14px; }
+    .saved.is-visible { display: block; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand">
+      <img src="/icons/sheetspractice-logo.png" alt="">
+      <strong>SheetsPractice</strong>
+    </div>
+    <h1>Add handwritten solution</h1>
+    <p class="lead">Take a clear photo of your handwritten solution. The photo is compressed on this phone and saved to the question in your cloud account.</p>
+
+    <section class="card">
+      <label class="camera-btn" id="cameraLabel" for="photoInput">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>
+        <span id="cameraLabelText">Open Camera</span>
+      </label>
+      <input class="file-input" type="file" id="photoInput" accept="image/*" capture="environment" disabled>
+      <p class="hint" id="hintText">Checking QR code…</p>
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+      <div class="saved" id="savedBox">Solution photo saved to your question. You can close this page.</div>
+      <div class="preview hidden" id="previewBox">
+        <img id="previewImg" alt="Preview of the uploaded handwritten solution">
+      </div>
+      <p class="meta hidden" id="meta"></p>
+      <button type="button" class="secondary hidden" id="retakeBtn">Take another photo</button>
+    </section>
+  </main>
+
+  <script src="/note-upload.js"></script>
+</body>
+</html>

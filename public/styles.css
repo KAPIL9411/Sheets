@@ -3005,6 +3005,27 @@ kbd {
 .user-note-input { width: 100%; min-height: 78px; resize: vertical; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font: inherit; line-height: 1.5; }
 .user-note-input:focus { outline: none; border-color: var(--border-strong); }
 
+/* Handwritten solution photo + QR upload */
+.note-photo { margin-top: 10px; }
+.note-photo-grid { display: flex; flex-wrap: wrap; gap: 12px; align-items: stretch; }
+.note-photo-preview-slot { flex: 1 1 220px; min-width: 0; }
+.note-photo-empty,
+.note-photo-hint { margin: 0; padding: 12px; border: 1px dashed var(--border); border-radius: 10px; color: var(--text-2); font-size: 12.5px; background: var(--surface); }
+.note-photo-preview { margin: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface); max-width: 380px; }
+.note-photo-preview img { display: block; width: 100%; max-height: 280px; object-fit: contain; background: #ffffff; }
+.note-photo-preview figcaption { padding: 5px 9px; font-size: 11px; color: var(--text-2); border-top: 1px solid var(--border); }
+.note-qr-row { display: flex; align-items: center; gap: 10px; flex: 0 1 300px; min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.note-qr { flex: 0 0 auto; width: 92px; height: 92px; padding: 4px; border-radius: 8px; background: #ffffff; }
+.note-qr svg { display: block; width: 100%; height: 100%; fill: none; stroke: none; }
+.note-qr svg rect { fill: #ffffff; stroke: none; }
+.note-qr svg path { fill: #000000; stroke: none; }
+.note-qr-text { min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--text-2); line-height: 1.4; }
+.note-qr-text strong { color: var(--text); font-size: 12.5px; font-weight: 600; }
+@media (max-width: 640px) {
+  .note-photo-grid { flex-direction: column; }
+  .note-qr-row { flex: 1 1 auto; }
+}
+
 /* ── Light theme finish (light only) ───────────────────────────────────── */
 
 [data-theme="light"] .sidebar,
