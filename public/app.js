@@ -2181,6 +2181,19 @@
     launchOptionConfetti(button);
   }
 
+  function reactWrongOption(index, answerIndex) {
+    const wrongButton = els.arenaInner.querySelector(`[data-option-index="${index}"]`);
+    if (wrongButton) {
+      wrongButton.classList.add("is-shaking");
+      window.setTimeout(() => wrongButton.classList.remove("is-shaking"), 480);
+    }
+    const correctButton = els.arenaInner.querySelector(`[data-option-index="${answerIndex}"]`);
+    if (correctButton) {
+      correctButton.classList.add("is-revealing");
+      window.setTimeout(() => correctButton.classList.remove("is-revealing"), 920);
+    }
+  }
+
   function selectOption(index) {
     const question = getActiveQuestion();
     if (!question || !Number.isInteger(index) || index < 0 || index > 3) return;
@@ -2197,6 +2210,7 @@
     });
     renderAll();
     if (isRight) celebrateCorrectOption(index);
+    else reactWrongOption(index, question.answer);
     announce(isRight
       ? `Correct. Option ${OPTION_KEYS[index]} is the answer.`
       : `Incorrect. You chose option ${OPTION_KEYS[index]}. The correct answer is option ${OPTION_KEYS[question.answer]}.`);

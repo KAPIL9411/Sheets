@@ -1484,6 +1484,38 @@ kbd {
   100% { transform: scale(1); }
 }
 
+.option.is-wrong.is-shaking {
+  animation: option-wrong-shake 0.42s var(--ease);
+}
+
+.option.is-wrong.is-shaking .option-mark {
+  animation: option-mark-pop 0.42s var(--ease);
+}
+
+@keyframes option-wrong-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(2px); }
+}
+
+@keyframes option-mark-pop {
+  0% { transform: scale(0.6); }
+  55% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+
+.option.is-correct.is-revealing {
+  animation: option-correct-reveal 0.9s var(--ease);
+}
+
+@keyframes option-correct-reveal {
+  0% { box-shadow: 0 0 0 0 transparent; }
+  40% { box-shadow: 0 0 0 3px var(--correct-border); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+
 .confetti-canvas {
   position: fixed;
   inset: 0;
