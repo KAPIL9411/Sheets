@@ -1474,6 +1474,23 @@ kbd {
   color: var(--correct-text);
 }
 
+.option.is-correct.is-celebrating {
+  animation: option-correct-pop 0.42s var(--ease);
+}
+
+@keyframes option-correct-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.016); }
+  100% { transform: scale(1); }
+}
+
+.confetti-canvas {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 80;
+}
+
 .option.is-correct .option-text,
 .option.is-correct .option-text strong {
   color: var(--correct-text);

@@ -2052,6 +2052,135 @@
     if (np.timer === null) startNotePhotoTimer();
   }
 
+  function prefersReducedMotion() {
+    return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+
+  let confettiFrame = 0;
+
+  function launchOptionConfetti(button) {
+    if (prefersReducedMotion() || !button) return;
+    const rect = button.getBoundingClientRect();
+    if (rect.width < 24 || rect.height < 12) return;
+
+    const existing = document.getElementById("confettiCanvas");
+    if (existing) existing.remove();
+    if (confettiFrame) cancelAnimationFrame(confettiFrame);
+    confettiFrame = 0;
+
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const canvas = document.createElement("canvas");
+    canvas.id = "confettiCanvas";
+    canvas.className = "confetti-canvas";
+    canvas.setAttribute("aria-hidden", "true");
+    canvas.width = Math.round(vw * dpr);
+    canvas.height = Math.round(vh * dpr);
+    canvas.style.width = `${vw}px`;
+    canvas.style.height = `${vh}px`;
+    document.body.appendChild(canvas);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      canvas.remove();
+      return;
+    }
+    ctx.scale(dpr, dpr);
+
+    const styles = getComputedStyle(document.documentElement);
+    const cssColor = (name, fallback) => styles.getPropertyValue(name).trim() || fallback;
+    const palette = [
+      cssColor("--correct-text", "#4ADE80"),
+      cssColor("--correct-border", "#2E8B57"),
+      cssColor("--hard-text", "#FBBF24"),
+      cssColor("--accent", "#3B82F6"),
+      "#F0ABFC",
+      cssColor("--text", "#E6E8EC"),
+    ];
+
+    const rand = (min, max) => min + Math.random() * (max - min);
+    const originX = rect.left + rect.width / 2;
+    const originY = rect.top + rect.height * 0.4;
+    const fan = Math.min(rect.width * 0.22, 90);
+    const count = Math.max(56, Math.min(96, Math.round(rect.width / 8)));
+    const pieces = [];
+    for (let i = 0; i < count; i += 1) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const angle = -Math.PI / 2 + side * rand(0.15, 1.05);
+      const speed = rand(7, 16);
+      const shapeRoll = Math.random();
+      const shape = shapeRoll < 0.22 ? "circle" : shapeRoll < 0.6 ? "rect" : "ribbon";
+      pieces.push({
+        x: originX + side * rand(4, fan) + rand(-10, 10),
+        y: originY + rand(-4, 4),
+        vx: Math.cos(angle) * speed + side * rand(0.6, 2.2),
+        vy: Math.sin(angle) * speed,
+        w: shape === "circle" ? rand(4, 7) : rand(5, 9),
+        h: shape === "ribbon" ? rand(11, 18) : rand(6, 11),
+        color: palette[Math.floor(Math.random() * palette.length)],
+        shape,
+        rot: rand(0, Math.PI * 2),
+        vrot: rand(-0.28, 0.28),
+        tilt: rand(0, Math.PI * 2),
+        vtilt: rand(0.08, 0.22),
+        life: 0,
+        ttl: rand(1050, 1700),
+      });
+    }
+
+    let last = performance.now();
+    const step = (now) => {
+      const dt = Math.min(40, now - last);
+      last = now;
+      const k = dt / 16.6667;
+      ctx.clearRect(0, 0, vw, vh);
+      let alive = 0;
+      for (const piece of pieces) {
+        piece.life += dt;
+        if (piece.life >= piece.ttl) continue;
+        alive += 1;
+        piece.vy += 0.3 * k;
+        piece.vx *= Math.pow(0.988, k);
+        piece.vy *= Math.pow(0.992, k);
+        piece.x += piece.vx * k;
+        piece.y += piece.vy * k;
+        piece.rot += piece.vrot * k;
+        piece.tilt += piece.vtilt * k;
+        const progress = piece.life / piece.ttl;
+        const alpha = progress < 0.72 ? 1 : Math.max(0, 1 - (progress - 0.72) / 0.28);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(piece.x, piece.y);
+        ctx.rotate(piece.rot);
+        ctx.fillStyle = piece.color;
+        if (piece.shape === "circle") {
+          ctx.beginPath();
+          ctx.arc(0, 0, piece.w / 2, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          const flutter = Math.max(0.18, Math.abs(Math.cos(piece.tilt)));
+          ctx.fillRect(-piece.w / 2, (-piece.h / 2) * flutter, piece.w, piece.h * flutter);
+        }
+        ctx.restore();
+      }
+      if (alive > 0) {
+        confettiFrame = requestAnimationFrame(step);
+      } else {
+        confettiFrame = 0;
+        canvas.remove();
+      }
+    };
+    confettiFrame = requestAnimationFrame(step);
+  }
+
+  function celebrateCorrectOption(index) {
+    const button = els.arenaInner.querySelector(`[data-option-index="${index}"]`);
+    if (!button) return;
+    button.classList.add("is-celebrating");
+    window.setTimeout(() => button.classList.remove("is-celebrating"), 460);
+    launchOptionConfetti(button);
+  }
+
   function selectOption(index) {
     const question = getActiveQuestion();
     if (!question || !Number.isInteger(index) || index < 0 || index > 3) return;
@@ -2067,6 +2196,7 @@
       lastAttemptedAt: nowIso(),
     });
     renderAll();
+    if (isRight) celebrateCorrectOption(index);
     announce(isRight
       ? `Correct. Option ${OPTION_KEYS[index]} is the answer.`
       : `Incorrect. You chose option ${OPTION_KEYS[index]}. The correct answer is option ${OPTION_KEYS[question.answer]}.`);
