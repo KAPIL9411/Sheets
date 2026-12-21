@@ -26,6 +26,8 @@
   ];
 
   const OPTION_KEYS = ["A", "B", "C", "D"];
+  const FONT_SCALES = [0.9, 1, 1.1, 1.2, 1.3];
+  const DEFAULT_FONT_INDEX = 1;
   const VALID_STATUS = new Set(["unsolved", "right", "wrong"]);
   const AUTO_SYNC_DELAY = 12000;
   const SYNC_BATCH_SIZE = 100;
@@ -122,6 +124,7 @@
     leftCollapsed: false,
     timedPractice: false,
     sheetView: "sheets",
+    fontScaleIndex: DEFAULT_FONT_INDEX,
     drawer: null,
     drawerTrigger: null,
     auth: {
@@ -575,6 +578,7 @@
       leftCollapsed: safe.leftCollapsed === true,
       timedPractice: safe.timedPractice === true,
       sheetView: safe.sheetView === "pyq" ? "pyq" : "sheets",
+      fontScaleIndex: clampInt(safe.fontScaleIndex, 0, FONT_SCALES.length - 1, DEFAULT_FONT_INDEX),
     };
   }
 
@@ -587,6 +591,7 @@
       leftCollapsed: state.leftCollapsed,
       timedPractice: state.timedPractice,
       sheetView: state.sheetView,
+      fontScaleIndex: state.fontScaleIndex,
     });
   }
 
@@ -1589,6 +1594,41 @@
 
   function toggleTheme() {
     applyTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
+  }
+
+  function applyReadingScale() {
+    const scale = FONT_SCALES[state.fontScaleIndex] || 1;
+    document.documentElement.style.setProperty("--reading-scale", String(scale));
+  }
+
+  function updateReadingControls() {
+    const box = els.arenaInner.querySelector(".font-size-toggle");
+    if (!box) return;
+    const label = box.querySelector("[data-font-size-label]");
+    if (label) label.textContent = `${Math.round((FONT_SCALES[state.fontScaleIndex] || 1) * 100)}%`;
+    const dec = box.querySelector('[data-action="font-dec"]');
+    const inc = box.querySelector('[data-action="font-inc"]');
+    if (dec) dec.disabled = state.fontScaleIndex <= 0;
+    if (inc) inc.disabled = state.fontScaleIndex >= FONT_SCALES.length - 1;
+  }
+
+  function stepReadingScale(delta) {
+    const next = Math.min(FONT_SCALES.length - 1, Math.max(0, state.fontScaleIndex + delta));
+    if (next === state.fontScaleIndex) return;
+    state.fontScaleIndex = next;
+    applyReadingScale();
+    saveSettings();
+    updateReadingControls();
+    announce(`Reading text size ${Math.round(FONT_SCALES[next] * 100)} percent.`);
+  }
+
+  function resetReadingScale() {
+    if (state.fontScaleIndex === DEFAULT_FONT_INDEX) return;
+    state.fontScaleIndex = DEFAULT_FONT_INDEX;
+    applyReadingScale();
+    saveSettings();
+    updateReadingControls();
+    announce("Reading text size reset to 100 percent.");
   }
 
   // ── Navigation & practice actions ──────────────────────────────────────
@@ -3498,6 +3538,11 @@
             <span class="lang-sep" aria-hidden="true">/</span>
             <button type="button" class="lang-btn${useHindi ? " is-active" : ""}" data-action="lang-hi" aria-pressed="${useHindi}"${hasHindi ? "" : " disabled"} title="${hasHindi ? "Hindi (L toggles)" : "Hindi text is not available"}">HI</button>
           </div>
+          <div class="font-size-toggle" role="group" aria-label="Reading text size">
+            <button type="button" class="font-btn" data-action="font-dec" aria-label="Decrease text size" title="Smaller question text"${state.fontScaleIndex <= 0 ? " disabled" : ""}>A−</button>
+            <button type="button" class="font-btn font-btn--value" data-action="font-reset" aria-label="Reset text size to 100%" title="Reset text size"><span data-font-size-label>${Math.round(FONT_SCALES[state.fontScaleIndex] * 100)}%</span></button>
+            <button type="button" class="font-btn" data-action="font-inc" aria-label="Increase text size" title="Larger question text"${state.fontScaleIndex >= FONT_SCALES.length - 1 ? " disabled" : ""}>A+</button>
+          </div>
           <button type="button" class="tag-btn tag-btn--hard${isHard ? " is-active" : ""}" data-action="toggle-hard" aria-pressed="${isHard}" aria-keyshortcuts="H" title="Mark as Hard (H)">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 14.6 9l6 .8-4.4 4.2 1.1 6L12 17.2 6.7 20l1.1-6L3.4 9.8l6-.8L12 3.5Z"/></svg>
             <span>Hard</span><kbd aria-hidden="true">H</kbd>
@@ -3770,6 +3815,9 @@
     else if (action === "lang-hi") toggleLanguage("hi");
     else if (action === "toggle-timer") toggleTimedPractice();
     else if (action === "toggle-fullscreen") toggleFullscreen();
+    else if (action === "font-dec") stepReadingScale(-1);
+    else if (action === "font-inc") stepReadingScale(1);
+    else if (action === "font-reset") resetReadingScale();
     else if (action === "clear-filters") clearFilters();
   }
 
@@ -4016,6 +4064,8 @@
     state.leftCollapsed = settings.leftCollapsed;
     state.timedPractice = settings.timedPractice;
     state.sheetView = settings.sheetView;
+    state.fontScaleIndex = settings.fontScaleIndex;
+    applyReadingScale();
     sheetCode = loadSheetCode();
     state.customSheets = loadCustomSheets();
     setSheets(mergeSheets(getBaseSheets(), state.customSheets));
