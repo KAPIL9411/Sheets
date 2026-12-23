@@ -24,7 +24,6 @@
     { key: "unsolved", label: "Unsolved", dot: "unsolved" },
     { key: "wrong", label: "Wrong", dot: "wrong" },
     { key: "hard", label: "Hard", dot: "hard" },
-    { key: "bookmarked", label: "Bookmarked", dot: "bookmarked" },
   ];
 
   const OPTION_KEYS = ["A", "B", "C", "D"];
@@ -768,7 +767,6 @@
     let right = 0;
     let wrong = 0;
     let hard = 0;
-    let bookmarked = 0;
     let timeSum = 0;
     let timed = 0;
 
@@ -778,7 +776,6 @@
         if (record.status === "right") right += 1;
         else if (record.status === "wrong") wrong += 1;
         if (record.isHard) hard += 1;
-        if (record.isBookmarked) bookmarked += 1;
         if (record.timeSpentSec > 0) {
           timeSum += record.timeSpentSec;
           timed += 1;
@@ -795,7 +792,6 @@
       unsolved: total - answered,
       answered,
       hard,
-      bookmarked,
       accuracy: answered ? Math.round((right / answered) * 100) : 0,
       avgTime: timed ? Math.round(timeSum / timed) : 0,
       completion: total ? Math.round((answered / total) * 100) : 0,
@@ -831,8 +827,6 @@
         return status === "wrong";
       case "hard":
         return Boolean(record && record.isHard);
-      case "bookmarked":
-        return Boolean(record && record.isBookmarked);
       default:
         return true;
     }
@@ -854,7 +848,7 @@
   }
 
   function getStatusCounts(sheet) {
-    const counts = { all: 0, unsolved: 0, wrong: 0, hard: 0, bookmarked: 0 };
+    const counts = { all: 0, unsolved: 0, wrong: 0, hard: 0 };
     for (const question of getTopicQuestions(sheet)) {
       counts.all += 1;
       const record = state.progress[question.id];
@@ -862,7 +856,6 @@
       if (status === "unsolved") counts.unsolved += 1;
       else if (status === "wrong") counts.wrong += 1;
       if (record && record.isHard) counts.hard += 1;
-      if (record && record.isBookmarked) counts.bookmarked += 1;
     }
     return counts;
   }
@@ -2008,16 +2001,6 @@
     updateProgress(question.id, { isHard: nextHard });
     if (!reconcileAfterFilterSensitiveEdit(question.id)) renderAll();
     announce(nextHard ? `Question ${question.qNo} marked as hard.` : `Hard tag removed from question ${question.qNo}.`);
-  }
-
-  function toggleBookmark() {
-    const question = getActiveQuestion();
-    if (!question) return;
-    const record = ensureProgress(question.id);
-    const nextBookmarked = !record.isBookmarked;
-    updateProgress(question.id, { isBookmarked: nextBookmarked });
-    if (!reconcileAfterFilterSensitiveEdit(question.id)) renderAll();
-    announce(nextBookmarked ? `Question ${question.qNo} bookmarked.` : `Bookmark removed from question ${question.qNo}.`);
   }
 
   function toggleLanguage(forcedLanguage) {
@@ -3498,13 +3481,11 @@
       const isCurrent = question.id === state.activeQuestionId;
       const classes = ["palette-cell", `is-${status}`];
       if (record && record.isHard) classes.push("is-hard");
-      if (record && record.isBookmarked) classes.push("is-bookmarked");
       if (isCurrent) classes.push("is-current");
 
       const labels = [`Question ${question.qNo}`, status === "right" ? "Right" : status === "wrong" ? "Wrong" : "Unsolved"];
       if (question.year) labels.push(/^\d{4}$/.test(question.year) ? `Year ${question.year}` : question.year);
       if (record && record.isHard) labels.push("Hard");
-      if (record && record.isBookmarked) labels.push("Bookmarked");
       if (isCurrent) labels.push("Current");
       return `<button type="button" class="${classes.join(" ")}" data-question-id="${esc(question.id)}"${isCurrent ? ' aria-current="true"' : ""} aria-label="${esc(labels.join(", "))}" title="${esc(labels.slice(0, -1).join(" · ") || labels[0])}">${question.qNo}</button>`;
     }).join("");
@@ -4281,7 +4262,6 @@
     const record = state.progress[question.id] || null;
     const answered = Boolean(record && (record.status === "right" || record.status === "wrong"));
     const isHard = Boolean(record && record.isHard);
-    const isBookmarked = Boolean(record && record.isBookmarked);
     const timeSec = record ? record.timeSpentSec : 0;
     const selected = record && Number.isInteger(record.selectedOption) ? record.selectedOption : null;
     const hasHindi = Boolean(question.hi && question.hi.trim());
@@ -4387,10 +4367,6 @@
           <button type="button" class="tag-btn tag-btn--hard${isHard ? " is-active" : ""}" data-action="toggle-hard" aria-pressed="${isHard}" aria-keyshortcuts="H" title="Mark as Hard (H)">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 14.6 9l6 .8-4.4 4.2 1.1 6L12 17.2 6.7 20l1.1-6L3.4 9.8l6-.8L12 3.5Z"/></svg>
             <span>Hard</span><kbd aria-hidden="true">H</kbd>
-          </button>
-          <button type="button" class="tag-btn tag-btn--bookmark${isBookmarked ? " is-active" : ""}" data-action="toggle-bookmark" aria-pressed="${isBookmarked}" aria-keyshortcuts="B" title="Bookmark (B after answering, or Shift+B anytime)">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5h12v16l-6-4-6 4v-16Z"/></svg>
-            <span>Bookmark</span><kbd aria-hidden="true">B</kbd>
           </button>
         </div>
       </header>
@@ -4685,7 +4661,6 @@
     if (event.detail > 0) actionButton.blur();
 
     if (action === "toggle-hard") toggleHard();
-    else if (action === "toggle-bookmark") toggleBookmark();
     else if (action === "toggle-note") toggleNote();
     else if (action === "lang-en") toggleLanguage("en");
     else if (action === "lang-hi") toggleLanguage("hi");
@@ -4766,23 +4741,14 @@
       selectIfUnanswered(Number(key) - 1);
       return;
     }
-    if (event.shiftKey && key === "b") {
-      event.preventDefault();
-      toggleBookmark();
-      return;
-    }
-
     switch (key) {
       case "a":
         event.preventDefault();
         selectIfUnanswered(0);
         break;
       case "b":
-        // B selects option B while a question is open. Once it is answered,
-        // option keys are idle, so the same key toggles the Bookmark tag.
         event.preventDefault();
-        if (currentQuestionAnswered()) toggleBookmark();
-        else selectIfUnanswered(1);
+        selectIfUnanswered(1);
         break;
       case "c":
         event.preventDefault();

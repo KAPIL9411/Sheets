@@ -18,7 +18,7 @@ No build step, no framework, no paid services, no credit card.
 - Multi-level hierarchy: Subject → Chapter → Sheet → Sub-topic/Class → Question.
 - Strict sheet scoping: numbering, counters, filters, stopwatch and palette all belong to the active sheet.
 - Empty sheet library by default, ready for your own chapterwise sheets through **Import Sheet JSON**.
-- Instant Right / Wrong feedback, a **Show Solution** button, per-question stopwatch, Hard and Bookmark tags.
+- Instant Right / Wrong feedback, a **Show Solution** button, per-question stopwatch, and a Hard tag.
 - Dark matte theme by default, with a crisp light theme toggle.
 - Google sign-in with progress saved to D1 per account, JSON sheet import shared across devices, JSON progress export, and batched cloud sync.
 - Handwritten solution photos: each question's note box shows a small QR code. Scan it on a phone, open the camera, take a photo, and it is compressed on the phone and saved to D1 for that question and Google account. A new photo replaces the old one.
@@ -110,11 +110,7 @@ When `GOOGLE_CLIENT_ID` is missing, the app stays in local-only mode and shows a
 | `S` | Show or hide the solution |
 | `L` | Toggle English / Hindi question text |
 
-**One conflict in the brief:** `B` is listed both as "select option B" and as "toggle Bookmark". The app resolves it by context:
-
-- While a question is **unanswered**, `B` selects option B (use `2` if you prefer numbers).
-- Once the question is **answered**, `B` toggles the Bookmark tag.
-- `Shift+B` toggles Bookmark at any time, including on unanswered questions.
+`B` selects option B while the question is unanswered (use `2` if you prefer numbers).
 
 When the cursor is in a form field, shortcuts are ignored. `Enter` on a focused button activates that button as usual. `Esc` closes an open mobile drawer.
 
