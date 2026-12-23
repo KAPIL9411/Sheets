@@ -3894,6 +3894,7 @@
               ? "Today's target is complete. Strong work, keep this rhythm."
               : `${left} questions left today. Finish the target before you close the desk.`}</p>
         </div>
+        <button type="button" class="rev-start rev-start--head" data-rev-start${complete || today.totalTarget === 0 ? " disabled" : ""}>${esc(startLabel)}<span class="rev-start-arrow" aria-hidden="true">→</span></button>
         <div class="rev-score" role="img" aria-label="${today.totalDone} of ${today.totalTarget} questions done today">
           <span class="rev-score-num">${today.totalDone}</span>
           <span class="rev-score-den">/ ${today.totalTarget}</span>
@@ -3915,7 +3916,6 @@
       </div>
       ${hardListHtml}
       <footer class="rev-foot">
-        <button type="button" class="rev-start" data-rev-start${complete || today.totalTarget === 0 ? " disabled" : ""}>${esc(startLabel)}</button>
         <span class="rev-note">To revise a solved question: open it, tap Reset Question, then answer again. It counts in today's target.</span>
       </footer>
     </section>`;
