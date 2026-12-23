@@ -199,6 +199,7 @@
     leftCollapsed: false,
     timedPractice: false,
     sheetView: "sheets",
+    homeSearch: "",
     fontScaleIndex: DEFAULT_FONT_INDEX,
     revision: { active: false, dateKey: "", queue: [], index: 0 },
     revisionHistory: Object.create(null),
@@ -4174,16 +4175,25 @@
     const questionCount = allStats.total;
     const answeredCount = allStats.answered;
 
-    const split = splitHierarchy(state.sheets);
+    const homeQuery = String(state.homeSearch || "").trim().toLowerCase();
+    const filteredSheets = homeQuery
+      ? state.sheets.filter((sheet) => `${sheet.subject || ""} ${sheet.chapterName || ""} ${sheet.sheetName || ""}`.toLowerCase().includes(homeQuery))
+      : state.sheets;
+    const split = splitHierarchy(filteredSheets);
     const view = state.sheetView === "pyq" ? "pyq" : "sheets";
     const viewCounts = sheetViewCounts();
     const regularHtml = renderHomeHierarchy(split.regular);
     const pyqSheetCount = viewCounts.pyq;
     const pyqQuestionCount = state.sheets.filter(isPyqSheet).reduce((sum, sheet) => sum + sheet.questions.length, 0);
+    const sheetsHtml = regularHtml || (homeQuery
+      ? '<p class="home-pyq-empty">No chapters match your search.</p>'
+      : '<p class="home-pyq-empty">No practice sheets yet. Import a Sheet JSON file from the sidebar.</p>');
+    const pyqEmpty = homeQuery
+      ? '<p class="home-pyq-empty">No PYQ chapters match your search.</p>'
+      : '<p class="home-pyq-empty">No PYQ sheets yet. Import a sheet JSON with "sheetType": "pyq" and add a "year" to each question.</p>';
     const pyqHtml = split.pyq.length > 0
       ? renderHomeHierarchy(split.pyq)
-      : '<p class="home-pyq-empty">No PYQ sheets yet. Import a sheet JSON with "sheetType": "pyq" and add a "year" to each question.</p>';
-    const sheetsHtml = regularHtml || '<p class="home-pyq-empty">No practice sheets yet. Import a Sheet JSON file from the sidebar.</p>';
+      : pyqEmpty;
     const bodyHtml = view === "pyq"
       ? `<section class="home-pyq" aria-label="Previous Year Questions">
           <header class="home-pyq-head">
@@ -4199,7 +4209,12 @@
       <div class="home">
         <header class="home-head">
           <div class="home-kicker">Practice Desk</div>
-          <h1 class="home-title">What do you want to practice today?</h1>
+          <div class="home-head-row">
+            <h1 class="home-title">What do you want to practice today?</h1>
+            <div class="home-search">
+              <input type="search" class="home-search-input" data-home-search placeholder="Search chapters…" value="${esc(state.homeSearch)}" aria-label="Search chapters" autocomplete="off">
+            </div>
+          </div>
           <p class="home-text">Pick a chapter and a sheet to begin. Your progress is saved automatically.</p>
           <div class="home-summary" aria-label="Library summary">
             <span><strong>${chapterCount}</strong> ${chapterCount === 1 ? "chapter" : "chapters"}</span>
@@ -4849,6 +4864,18 @@
       const target = event.target;
       if (target && target.matches && target.matches("[data-user-note]") && els.arenaInner.contains(target)) {
         saveUserNoteValue(target.value, false);
+        return;
+      }
+      if (target && target.matches && target.matches("[data-home-search]") && els.arenaInner.contains(target)) {
+        const cursor = target.selectionStart;
+        state.homeSearch = target.value;
+        renderHome();
+        const input = els.arenaInner.querySelector("[data-home-search]");
+        if (input) {
+          input.focus();
+          const pos = cursor == null ? input.value.length : Math.min(cursor, input.value.length);
+          input.setSelectionRange(pos, pos);
+        }
       }
     });
     els.arenaInner.addEventListener("change", (event) => {

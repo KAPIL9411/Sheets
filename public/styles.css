@@ -1752,6 +1752,47 @@ kbd {
   letter-spacing: 0.005em;
 }
 
+.home-head-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.home-head-row .home-title {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.home-search {
+  flex: 0 0 auto;
+  width: min(280px, 100%);
+}
+
+.home-search-input {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.14s var(--ease), box-shadow 0.14s var(--ease);
+}
+
+.home-search-input::placeholder {
+  color: var(--text-3);
+}
+
+.home-search-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
 .home-text {
   max-width: 520px;
   margin-top: 10px;
