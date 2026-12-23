@@ -28,6 +28,78 @@
   const OPTION_KEYS = ["A", "B", "C", "D"];
   const FONT_SCALES = [0.9, 1, 1.1, 1.2, 1.3];
   const DEFAULT_FONT_INDEX = 1;
+  const HARD_REVISION_TARGET = 10;
+  const REVISION_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const REVISION_PLAN = [
+    {
+      day: 1,
+      label: "Monday",
+      short: "Mon",
+      tasks: [
+        { key: "mixture", label: "Mixture & Alligation", short: "Mixture", test: (text) => /mixture|alligation/.test(text) },
+        { key: "percentage", label: "Percentage", short: "Percentage", test: (text) => /percentage/.test(text) },
+        { key: "ratio", label: "Ratio & Proportion", short: "Ratio", test: (text) => /(ratio|proportion)/.test(text) && !/trigono/.test(text) },
+      ],
+    },
+    {
+      day: 2,
+      label: "Tuesday",
+      short: "Tue",
+      tasks: [
+        { key: "si", label: "Simple Interest", short: "SI", test: (text) => /simple\s*interest|\bsi\b/.test(text) },
+        { key: "ci", label: "Compound Interest", short: "CI", test: (text) => /compound\s*interest|\bci\b/.test(text) },
+        { key: "profit", label: "Profit & Loss", short: "Profit & Loss", test: (text) => /profit|\bloss\b/.test(text) },
+      ],
+    },
+    {
+      day: 3,
+      label: "Wednesday",
+      short: "Wed",
+      tasks: [
+        { key: "average", label: "Average", short: "Average", test: (text) => /average/.test(text) },
+        { key: "timework", label: "Time & Work", short: "Time & Work", test: (text) => /time.*work|work.*time/.test(text) },
+        { key: "tsd", label: "Time, Speed & Distance", short: "TSD", test: (text) => /(speed|distance)/.test(text) && !/height/.test(text) },
+      ],
+    },
+    {
+      day: 4,
+      label: "Thursday",
+      short: "Thu",
+      tasks: [
+        { key: "discount", label: "Discount", short: "Discount", test: (text) => /discount/.test(text) },
+        { key: "number", label: "Number System", short: "Number System", test: (text) => /number/.test(text) },
+      ],
+    },
+    {
+      day: 5,
+      label: "Friday",
+      short: "Fri",
+      tasks: [
+        { key: "algebra", label: "Algebra", short: "Algebra", test: (text) => /algebra/.test(text) },
+        { key: "height", label: "Height & Distance", short: "H & D", test: (text) => /height/.test(text) },
+        { key: "trigonometry", label: "Trigonometry", short: "Trigonometry", test: (text) => /trigono/.test(text) },
+      ],
+    },
+    {
+      day: 6,
+      label: "Saturday",
+      short: "Sat",
+      tasks: [
+        { key: "geometry", label: "Geometry", short: "Geometry", test: (text) => /geometry/.test(text) && !/coordinate/.test(text) },
+        { key: "mensuration", label: "Mensuration 2D & 3D", short: "Mensuration", test: (text) => /mensuration|\b2d\b|\b3d\b|area.*volume|volume.*area/.test(text) },
+      ],
+    },
+    {
+      day: 0,
+      label: "Sunday",
+      short: "Sun",
+      tasks: [
+        { key: "partnership", label: "Partnership", short: "Partnership", test: (text) => /partner/.test(text) },
+        { key: "quadratic", label: "Quadratic Equations", short: "Quadratic Eq.", test: (text) => /quadratic|\bqe\b/.test(text) },
+        { key: "coordinate", label: "Coordinate Geometry", short: "Coordinate", test: (text) => /coordinate/.test(text) },
+      ],
+    },
+  ];
   const VALID_STATUS = new Set(["unsolved", "right", "wrong"]);
   const AUTO_SYNC_DELAY = 12000;
   const SYNC_BATCH_SIZE = 100;
@@ -87,6 +159,7 @@
     accountAvatar: $("accountAvatar"),
     accountName: $("accountName"),
     accountEmail: $("accountEmail"),
+    watermark: $("watermarkOverlay"),
     signOutBtn: $("signOutBtn"),
     backBtn: $("backBtn"),
     nextBtn: $("nextBtn"),
@@ -1364,6 +1437,7 @@
       }
     }
     if (els.signOutBtn) els.signOutBtn.disabled = state.auth.signingIn;
+    applyWatermark(true);
     refreshSyncUI();
     mountGoogleButtons();
   }
@@ -1590,6 +1664,7 @@
     els.themeToggle.setAttribute("aria-label", label);
     els.themeToggle.title = label;
     writeString(STORAGE.theme, next);
+    applyWatermark(true);
   }
 
   function toggleTheme() {
@@ -1599,6 +1674,126 @@
   function applyReadingScale() {
     const scale = FONT_SCALES[state.fontScaleIndex] || 1;
     document.documentElement.style.setProperty("--reading-scale", String(scale));
+    applyWatermark(true);
+  }
+
+  // ── Anti-piracy watermark ──────────────────────────────────────────────
+
+  const WATERMARK_BASE_STYLE =
+    "position: absolute; inset: 0px; pointer-events: none; user-select: none; z-index: 50; overflow: hidden; " +
+    "opacity: 1; visibility: visible; display: block; background-repeat: repeat;";
+
+  let watermarkKey = "";
+  let watermarkStyle = WATERMARK_BASE_STYLE;
+  let watermarkObserver = null;
+
+  function watermarkIdentity() {
+    const user = state.auth && state.auth.user;
+    if (user && ((user.name && user.name.trim()) || (user.email && user.email.trim()))) {
+      const parts = [];
+      if (user.name && user.name.trim()) parts.push(user.name.trim());
+      if (user.email && user.email.trim()) parts.push(user.email.trim());
+      parts.push("SSC MATHS");
+      return parts.join(" • ");
+    }
+    return "Protected Content";
+  }
+
+  function watermarkSvgDataUrl(text, fontSize, tileWidth, tileHeight, fill) {
+    const cx = tileWidth / 2;
+    const cy = tileHeight / 2;
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${tileWidth}" height="${tileHeight}" viewBox="0 0 ${tileWidth} ${tileHeight}">` +
+      `<text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" transform="rotate(-25 ${cx} ${cy})" ` +
+      `fill="${fill}" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" ` +
+      `font-size="${fontSize}" font-weight="600">${esc(text)}</text></svg>`;
+    return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+  }
+
+  function startWatermarkObserver() {
+    const target = els.watermark;
+    const arena = els.arena;
+    if (typeof MutationObserver !== "function" || !target || !arena) return;
+    if (!watermarkObserver) {
+      watermarkObserver = new MutationObserver((records) => {
+        for (const record of records) {
+          if (record.type === "attributes") {
+            applyWatermark(true);
+            return;
+          }
+          if (record.type === "childList") {
+            if (record.target === arena) {
+              if (!els.watermark || els.watermark.parentElement !== arena) {
+                applyWatermark(true);
+                return;
+              }
+            } else if (record.target === els.watermark) {
+              if (els.watermark.firstChild) {
+                applyWatermark(true);
+                return;
+              }
+            }
+          }
+        }
+      });
+    }
+    watermarkObserver.observe(target, {
+      attributes: true,
+      attributeFilter: ["style", "class", "id", "hidden"],
+      childList: true,
+    });
+    watermarkObserver.observe(arena, { childList: true });
+  }
+
+  function applyWatermark(force) {
+    const target = els.watermark;
+    const arena = els.arena;
+    if (!target || !arena) return;
+    const text = watermarkIdentity();
+    const scale = FONT_SCALES[state.fontScaleIndex] || 1;
+    const light = document.documentElement.dataset.theme === "light";
+    const key = `${text}|${scale}|${light ? "light" : "dark"}`;
+    if (!force && key === watermarkKey && target.parentElement === arena) return;
+    watermarkKey = key;
+
+    const fill = light ? "rgba(0, 0, 0, 0.055)" : "rgba(255, 255, 255, 0.04)";
+    const fontSize = Math.round(15 * scale * 100) / 100;
+    const tileWidth = Math.round(Math.max(340, text.length * 8.4 + 90) * scale);
+    const tileHeight = Math.round(170 * scale);
+    watermarkStyle =
+      `${WATERMARK_BASE_STYLE} background-image: ${watermarkSvgDataUrl(text, fontSize, tileWidth, tileHeight, fill)}; ` +
+      `background-size: ${tileWidth}px ${tileHeight}px; color: transparent;`;
+
+    if (watermarkObserver) watermarkObserver.disconnect();
+    if (target.firstChild) target.textContent = "";
+    target.removeAttribute("hidden");
+    if (target.id !== "watermarkOverlay") target.id = "watermarkOverlay";
+    if (target.className !== "watermark-overlay") target.className = "watermark-overlay";
+    target.style.cssText = watermarkStyle;
+    if (target.parentElement !== arena) arena.appendChild(target);
+    startWatermarkObserver();
+  }
+
+  function guardWatermark() {
+    const target = els.watermark;
+    const arena = els.arena;
+    if (!target || !arena) return;
+    if (target.parentElement !== arena) {
+      applyWatermark(true);
+      return;
+    }
+    const style = window.getComputedStyle(target);
+    const onHome = els.app && els.app.classList.contains("is-home");
+    const tampered =
+      style.pointerEvents !== "none" ||
+      style.userSelect !== "none" ||
+      style.zIndex !== "50" ||
+      Number(style.opacity) < 0.99 ||
+      style.visibility !== "visible" ||
+      style.position !== "absolute" ||
+      style.overflow !== "hidden" ||
+      (!onHome && style.display === "none");
+    if (tampered) applyWatermark(true);
   }
 
   function updateReadingControls() {
@@ -3358,13 +3553,283 @@
     </div>`).join("");
   }
 
+  // ── Daily revision plan ────────────────────────────────────────────────
+
+  function localDateKey(value) {
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return "";
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  }
+
+  function dateLabelFor(date) {
+    return `${date.getDate()} ${REVISION_MONTHS[date.getMonth()]} ${date.getFullYear()}`;
+  }
+
+  function normalizeChapterText(chapter) {
+    return `${chapter.name || ""} ${chapter.id || ""}`
+      .toLowerCase()
+      .replace(/&/g, " and ")
+      .replace(/[-_/]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function isAttemptedOn(questionId, dateKey) {
+    const record = state.progress[questionId];
+    if (!record || (record.status !== "right" && record.status !== "wrong")) return false;
+    return Boolean(record.lastAttemptedAt) && localDateKey(record.lastAttemptedAt) === dateKey;
+  }
+
+  function revisionPlanForDay(dayIndex) {
+    return REVISION_PLAN.find((entry) => entry.day === dayIndex) || REVISION_PLAN[0];
+  }
+
+  function buildRevisionDay(entry, todayKey) {
+    const baseTarget = entry.tasks.length >= 3 ? 15 : entry.tasks.length === 2 ? 20 : 25;
+    const allChapters = [];
+    for (const subject of state.hierarchy) {
+      for (const chapter of subject.chapters) allChapters.push(chapter);
+    }
+    const usedChapters = new Set();
+
+    const tasks = entry.tasks.map((task) => {
+      const matched = [];
+      for (const chapter of allChapters) {
+        if (usedChapters.has(chapter.key)) continue;
+        if (!task.test(normalizeChapterText(chapter))) continue;
+        usedChapters.add(chapter.key);
+        matched.push(chapter);
+      }
+      let total = 0;
+      let done = 0;
+      let hard = 0;
+      let bestSheet = "";
+      let bestPending = -1;
+      for (const chapter of matched) {
+        for (const sheet of chapter.sheets) {
+          let sheetPending = 0;
+          for (const question of sheet.questions) {
+            total += 1;
+            if (isAttemptedOn(question.id, todayKey)) {
+              done += 1;
+            } else {
+              sheetPending += 1;
+            }
+            const record = state.progress[question.id];
+            if (record && record.isHard) hard += 1;
+          }
+          if (sheetPending > bestPending) {
+            bestPending = sheetPending;
+            bestSheet = sheet.sheetId;
+          }
+        }
+      }
+      return {
+        key: task.key,
+        label: task.label,
+        total,
+        done,
+        hard,
+        target: total > 0 ? Math.min(baseTarget, total) : 0,
+        sheetId: bestSheet,
+      };
+    });
+
+    let hardTotal = 0;
+    let hardDone = 0;
+    const hardDue = [];
+    for (const sheet of state.sheets) {
+      for (const question of sheet.questions) {
+        const record = state.progress[question.id];
+        if (!record || !record.isHard) continue;
+        hardTotal += 1;
+        if (isAttemptedOn(question.id, todayKey)) {
+          hardDone += 1;
+          continue;
+        }
+        hardDue.push({
+          id: question.id,
+          qNo: question.qNo,
+          sheetId: sheet.sheetId,
+          sheetName: sheet.sheetName,
+          chapterName: sheet.chapterName,
+          status: record.status,
+        });
+      }
+    }
+    hardDue.sort((a, b) => (a.status === "wrong" ? 0 : 1) - (b.status === "wrong" ? 0 : 1) || a.qNo - b.qNo);
+    const hardTarget = Math.min(HARD_REVISION_TARGET, hardTotal);
+    const totalTarget = tasks.reduce((sum, task) => sum + task.target, 0) + hardTarget;
+    const totalDone = tasks.reduce((sum, task) => sum + Math.min(task.done, task.target), 0)
+      + Math.min(hardDone, hardTarget);
+
+    return {
+      entry,
+      tasks,
+      hardTotal,
+      hardDone,
+      hardTarget,
+      hardDue,
+      totalTarget,
+      totalDone,
+    };
+  }
+
+  function renderRevisionCard() {
+    const now = new Date();
+    const todayKey = localDateKey(now);
+    const dayIndex = now.getDay();
+    const today = buildRevisionDay(revisionPlanForDay(dayIndex), todayKey);
+    const pct = today.totalTarget ? Math.round((today.totalDone / today.totalTarget) * 100) : 0;
+    const complete = today.totalTarget > 0 && today.totalDone >= today.totalTarget;
+    const left = Math.max(0, today.totalTarget - today.totalDone);
+    const nowOffset = (dayIndex + 6) % 7;
+
+    const weekHtml = REVISION_PLAN.map((entry) => {
+      const offset = (entry.day + 6) % 7;
+      const isToday = entry.day === dayIndex;
+      const classes = ["rev-day"];
+      if (isToday) classes.push("is-today");
+      else if (offset < nowOffset) classes.push("is-past");
+      return `<div class="${classes.join(" ")}" role="listitem">
+        <span class="rev-day-name">${isToday ? `${entry.short} · Today` : entry.short}</span>
+        <span class="rev-day-chapters">${entry.tasks.map((task) => esc(task.short)).join(" · ")}</span>
+      </div>`;
+    }).join("");
+
+    const taskRows = today.tasks.map((task) => {
+      const done = task.target > 0 ? Math.min(task.done, task.target) : 0;
+      const p = task.target > 0 ? Math.min(100, Math.round((done / task.target) * 100)) : 0;
+      const isDone = task.target > 0 && done >= task.target;
+      const meta = task.total === 0
+        ? "No sheet imported for this chapter yet"
+        : `${done} / ${task.target} done today · ${task.total} in library${task.hard ? ` · ${task.hard} hard` : ""}`;
+      const action = task.sheetId
+        ? `<button type="button" class="rev-task-btn" data-rev-sheet="${esc(task.sheetId)}">${isDone ? "Practice more" : "Start"}</button>`
+        : '<button type="button" class="rev-task-btn" disabled>No sheet</button>';
+      return `<div class="rev-task${isDone ? " is-done" : ""}">
+        <div class="rev-task-main">
+          <span class="rev-task-name">${esc(task.label)}${isDone ? " ✓" : ""}</span>
+          <span class="rev-task-meta">${esc(meta)}</span>
+          <span class="rev-task-bar" aria-hidden="true"><span class="rev-task-fill" style="width:${p}%"></span></span>
+        </div>
+        ${action}
+      </div>`;
+    }).join("");
+
+    const hardDone = Math.min(today.hardDone, today.hardTarget);
+    const hardP = today.hardTarget ? Math.min(100, Math.round((hardDone / today.hardTarget) * 100)) : 0;
+    const hardComplete = today.hardTarget > 0 && hardDone >= today.hardTarget;
+    const hardMeta = today.hardTotal === 0
+      ? "No hard questions yet. Press H on a tough question to add it."
+      : `${hardDone} / ${today.hardTarget} done today · ${today.hardTotal} hard marked · ${today.hardDue.length} due`;
+    const hardAction = today.hardDue.length > 0
+      ? `<button type="button" class="rev-task-btn" data-rev-question="${esc(today.hardDue[0].id)}">Review</button>`
+      : `<button type="button" class="rev-task-btn" disabled>${hardComplete ? "Done" : "None"}</button>`;
+
+    const hardListHtml = today.hardDue.length > 0
+      ? `<div class="rev-hard">
+          <div class="rev-hard-head">Hard questions due today <span class="rev-hard-count">${today.hardDue.length}</span></div>
+          <div class="rev-hard-list">
+            ${today.hardDue.slice(0, 8).map((item) => `<button type="button" class="rev-hard-item" data-rev-question="${esc(item.id)}" title="Open ${esc(item.chapterName)} · Q${item.qNo}">
+              <span class="rev-hard-chapter">${esc(item.chapterName)}</span>
+              <span class="rev-hard-meta">${esc(shortSheetName(item.sheetName))} · Q${item.qNo}${item.status === "wrong" ? " · Wrong" : ""}</span>
+            </button>`).join("")}
+          </div>
+          ${today.hardDue.length > 8 ? `<span class="rev-hard-more">+${today.hardDue.length - 8} more due</span>` : ""}
+        </div>`
+      : "";
+
+    const startLabel = today.totalTarget === 0
+      ? "No target yet"
+      : complete ? "Today's target complete" : "Start today's revision";
+
+    return `<section class="rev-card${complete ? " is-complete" : ""}" aria-label="Daily revision plan">
+      <header class="rev-head">
+        <div>
+          <div class="home-kicker">Daily Revision</div>
+          <h2 class="rev-title">${today.entry.label} Plan · ${dateLabelFor(now)}</h2>
+          <p class="rev-sub">${today.totalTarget === 0
+            ? "Import your chapterwise sheets to get today's target."
+            : complete
+              ? "Today's target is complete. Strong work, keep this rhythm."
+              : `${left} questions left today. Finish the target before you close the desk.`}</p>
+        </div>
+        <div class="rev-score" role="img" aria-label="${today.totalDone} of ${today.totalTarget} questions done today">
+          <span class="rev-score-num">${today.totalDone}</span>
+          <span class="rev-score-den">/ ${today.totalTarget}</span>
+          <span class="rev-score-label">today</span>
+        </div>
+      </header>
+      <div class="rev-bar" aria-hidden="true"><div class="rev-fill" style="width:${pct}%"></div></div>
+      <div class="rev-week" role="list" aria-label="Weekly revision plan">${weekHtml}</div>
+      <div class="rev-tasks">
+        ${taskRows}
+        <div class="rev-task${hardComplete ? " is-done" : ""}">
+          <div class="rev-task-main">
+            <span class="rev-task-name">Hard Questions Revision${hardComplete ? " ✓" : ""}</span>
+            <span class="rev-task-meta">${esc(hardMeta)}</span>
+            <span class="rev-task-bar" aria-hidden="true"><span class="rev-task-fill" style="width:${hardP}%"></span></span>
+          </div>
+          ${hardAction}
+        </div>
+      </div>
+      ${hardListHtml}
+      <footer class="rev-foot">
+        <button type="button" class="rev-start" data-rev-start${complete || today.totalTarget === 0 ? " disabled" : ""}>${esc(startLabel)}</button>
+        <span class="rev-note">To revise a solved question: open it, tap Reset Question, then answer again. It counts in today's target.</span>
+      </footer>
+    </section>`;
+  }
+
+  function openRevisionQuestion(questionId) {
+    const loc = locateQuestion(questionId);
+    if (!loc) return;
+    if (!state.practicing || state.activeSheetId !== loc.sheet.sheetId) {
+      switchSheet(loc.sheet.sheetId);
+    } else {
+      state.topic = "All";
+      state.status = "all";
+      renderAll();
+    }
+    if (state.activeQuestionId !== questionId) setActiveQuestion(questionId, { scrollTop: true });
+    closeDrawers({ restoreFocus: false });
+  }
+
+  function startTodayRevision() {
+    const now = new Date();
+    const today = buildRevisionDay(revisionPlanForDay(now.getDay()), localDateKey(now));
+    if (today.totalTarget === 0) {
+      showToast("Import sheets to get your daily target.");
+      return;
+    }
+    if (today.totalDone >= today.totalTarget) {
+      showToast("Today's revision target is complete.");
+      return;
+    }
+    const nextTask = today.tasks.find((task) => task.sheetId && task.done < task.target);
+    if (nextTask) {
+      switchSheet(nextTask.sheetId);
+      showToast(`${nextTask.label}: ${nextTask.target - nextTask.done} more to hit today's target.`);
+      return;
+    }
+    if (today.hardDue.length > 0 && today.hardDone < today.hardTarget) {
+      openRevisionQuestion(today.hardDue[0].id);
+      return;
+    }
+    showToast("Today's revision target is complete.");
+  }
+
   function renderHome() {
     if (state.sheets.length === 0) {
       els.arenaInner.innerHTML = `
-        <div class="empty-state">
-          <div class="empty-kicker">Sheet Library</div>
-          <h1 class="empty-title">No sheets yet.</h1>
-          <p class="empty-text">Import a Sheet JSON file from the sidebar to start practising. Add "sheetType": "pyq" to put a sheet in the PYQ section.</p>
+        <div class="home">
+          <div class="empty-state">
+            <div class="empty-kicker">Sheet Library</div>
+            <h1 class="empty-title">No sheets yet.</h1>
+            <p class="empty-text">Import a Sheet JSON file from the sidebar to start practising. Add "sheetType": "pyq" to put a sheet in the PYQ section.</p>
+          </div>
+          ${renderRevisionCard()}
         </div>`;
       return;
     }
@@ -3412,6 +3877,7 @@
             <span><strong>${questionCount - answeredCount}</strong> left</span>
           </div>
         </header>
+        ${renderRevisionCard()}
         ${renderHomeAuth()}
         <div class="home-view-bar">${renderViewToggle("home", viewCounts)}</div>
         ${bodyHtml}
@@ -3789,6 +4255,27 @@
       return;
     }
 
+    const revQuestion = target.closest("[data-rev-question]");
+    if (revQuestion && els.arenaInner.contains(revQuestion)) {
+      if (event.detail > 0) revQuestion.blur();
+      openRevisionQuestion(revQuestion.getAttribute("data-rev-question"));
+      return;
+    }
+
+    const revSheet = target.closest("[data-rev-sheet]");
+    if (revSheet && els.arenaInner.contains(revSheet)) {
+      if (event.detail > 0) revSheet.blur();
+      switchSheet(revSheet.getAttribute("data-rev-sheet"));
+      return;
+    }
+
+    const revStart = target.closest("[data-rev-start]");
+    if (revStart && els.arenaInner.contains(revStart)) {
+      if (event.detail > 0) revStart.blur();
+      startTodayRevision();
+      return;
+    }
+
     const homeSheet = target.closest("[data-home-sheet]");
     if (homeSheet && els.arenaInner.contains(homeSheet)) {
       if (event.detail > 0) homeSheet.blur();
@@ -4112,6 +4599,7 @@
     applyInertness();
     renderAll({ scrollTop: true });
     window.setInterval(onTick, 1000);
+    window.setInterval(guardWatermark, 1200);
 
     if (!navigator.onLine) {
       state.sync.phase = "offline";
