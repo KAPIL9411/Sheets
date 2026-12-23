@@ -4153,6 +4153,40 @@
     closeDrawers({ restoreFocus: false });
   }
 
+  function homeSearchInitials(value) {
+    return String(value || "")
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter(Boolean)
+      .map((word) => word.charAt(0))
+      .join("");
+  }
+
+  function homeSearchMatches(sheet, query) {
+    const q = String(query || "").trim().toLowerCase();
+    if (!q) return true;
+    const subject = sheet.subject || "";
+    const chapter = sheet.chapterName || "";
+    const sheetName = sheet.sheetName || "";
+    const haystack = `${subject} ${chapter} ${sheetName}`.toLowerCase();
+    if (haystack.includes(q)) return true;
+    const qCompact = q.replace(/[^a-z0-9]/g, "");
+    const chapterInitials = homeSearchInitials(chapter);
+    const subjectInitials = homeSearchInitials(subject);
+    const sheetInitials = homeSearchInitials(sheetName);
+    const allInitials = chapterInitials + subjectInitials + sheetInitials;
+    if (qCompact && (chapterInitials.startsWith(qCompact) || subjectInitials.startsWith(qCompact) || sheetInitials.startsWith(qCompact) || allInitials.includes(qCompact))) {
+      return true;
+    }
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const words = haystack.split(/[^a-z0-9]+/).filter(Boolean);
+    return tokens.every((token) => {
+      const tokenCompact = token.replace(/[^a-z0-9]/g, "");
+      return words.some((word) => word === token || word.startsWith(token) || word.includes(token)) ||
+        (tokenCompact && (chapterInitials.includes(tokenCompact) || subjectInitials.includes(tokenCompact) || sheetInitials.includes(tokenCompact) || allInitials.includes(tokenCompact)));
+    });
+  }
+
   function renderHome() {
     if (state.sheets.length === 0) {
       els.arenaInner.innerHTML = `
@@ -4177,7 +4211,7 @@
 
     const homeQuery = String(state.homeSearch || "").trim().toLowerCase();
     const filteredSheets = homeQuery
-      ? state.sheets.filter((sheet) => `${sheet.subject || ""} ${sheet.chapterName || ""} ${sheet.sheetName || ""}`.toLowerCase().includes(homeQuery))
+      ? state.sheets.filter((sheet) => homeSearchMatches(sheet, homeQuery))
       : state.sheets;
     const split = splitHierarchy(filteredSheets);
     const view = state.sheetView === "pyq" ? "pyq" : "sheets";
