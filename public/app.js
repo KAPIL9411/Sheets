@@ -15,6 +15,7 @@
     lastSync: "ssc-sync-last-v1",
     owner: "ssc-progress-owner-v1",
     theme: "ssc-theme-v1",
+    revisionHistory: "ssc-revision-history-v1",
   };
 
   const STATUS_TABS = [
@@ -200,6 +201,7 @@
     sheetView: "sheets",
     fontScaleIndex: DEFAULT_FONT_INDEX,
     revision: { active: false, dateKey: "", queue: [], index: 0 },
+    revisionHistory: Object.create(null),
     drawer: null,
     drawerTrigger: null,
     auth: {
@@ -3593,6 +3595,29 @@
     return Boolean(record.lastAttemptedAt) && localDateKey(record.lastAttemptedAt) === dateKey;
   }
 
+  function loadRevisionHistory() {
+    const raw = readJSON(STORAGE.revisionHistory, {});
+    const history = Object.create(null);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return history;
+    const cutoff = Date.now() - 180 * 24 * 60 * 60 * 1000;
+    for (const [id, value] of Object.entries(raw)) {
+      const time = typeof value === "number" ? value : Date.parse(value);
+      if (Number.isFinite(time) && time > cutoff) history[id] = time;
+    }
+    return history;
+  }
+
+  function saveRevisionHistory() {
+    writeJSON(STORAGE.revisionHistory, state.revisionHistory);
+  }
+
+  function markRevisionServed(queue) {
+    if (!queue || queue.length === 0) return;
+    const now = Date.now();
+    for (const item of queue) state.revisionHistory[item.questionId] = now;
+    saveRevisionHistory();
+  }
+
   function revisionPlanForDay(dayIndex) {
     return REVISION_PLAN.find((entry) => entry.day === dayIndex) || REVISION_PLAN[0];
   }
@@ -3616,6 +3641,7 @@
       let total = 0;
       let done = 0;
       let hard = 0;
+      let pyq = 0;
       let bestSheet = "";
       let bestPending = -1;
       for (const chapter of matched) {
@@ -3631,6 +3657,7 @@
             const record = state.progress[question.id];
             if (record && record.isHard) hard += 1;
           }
+          if (isPyqSheet(sheet)) pyq += sheet.questions.length;
           if (sheetPending > bestPending) {
             bestPending = sheetPending;
             bestSheet = sheet.sheetId;
@@ -3643,6 +3670,7 @@
         total,
         done,
         hard,
+        pyq,
         target: total > 0 ? Math.min(baseTarget, total) : 0,
         sheetId: bestSheet,
         sheets: matched.flatMap((chapter) => chapter.sheets),
@@ -3717,7 +3745,7 @@
       const isDone = task.target > 0 && done >= task.target;
       const meta = task.total === 0
         ? "No sheet imported for this chapter yet"
-        : `${done} / ${task.target} done today · ${task.total} in library${task.hard ? ` · ${task.hard} hard` : ""}`;
+        : `${done} / ${task.target} done today · ${task.total} in library${task.pyq ? ` (${task.pyq} PYQ)` : ""}${task.hard ? ` · ${task.hard} hard` : ""}`;
       const action = task.sheetId
         ? `<button type="button" class="rev-task-btn" data-rev-task="${esc(task.key)}">${isDone ? "Practice more" : "Start"}</button>`
         : '<button type="button" class="rev-task-btn" disabled>No sheet</button>';
@@ -3836,30 +3864,50 @@
       }
       round += 1;
     }
+    return added;
   }
 
   function pickTaskQuestions(task, count, todayKey, seen, queue) {
-    const lists = shuffleInPlace(task.sheets.slice()).map((sheet) => {
-      const candidates = sheet.questions
-        .filter((question) => !isAttemptedOn(question.id, todayKey))
-        .map((question, order) => {
-          const record = state.progress[question.id];
-          const status = record ? record.status : "unsolved";
-          let rank = 3;
-          if (status === "wrong") rank = 0;
-          else if (record && record.isHard) rank = 1;
-          else if (status === "unsolved") rank = 2;
-          return { question, rank, order };
-        });
-      shuffleInPlace(candidates);
-      candidates.sort((a, b) => a.rank - b.rank || a.order - b.order);
-      return candidates.map((item) => ({
-        sheetId: sheet.sheetId,
-        questionId: item.question.id,
-        label: sheet.chapterName || shortSheetName(sheet.sheetName),
-      }));
-    }).filter((list) => list.length > 0);
-    roundRobinTake(lists, count, seen, queue);
+    const RECENT_MS = 8 * 24 * 60 * 60 * 1000;
+    const nowMs = Date.now();
+    const freshLists = [];
+    const staleLists = [];
+    for (const sheet of shuffleInPlace(task.sheets.slice())) {
+      const fresh = [];
+      const stale = [];
+      let order = 0;
+      for (const question of sheet.questions) {
+        order += 1;
+        if (isAttemptedOn(question.id, todayKey)) continue;
+        const record = state.progress[question.id];
+        const status = record ? record.status : "unsolved";
+        let rank = 3;
+        if (status === "wrong") rank = 0;
+        else if (record && record.isHard) rank = 1;
+        else if (status === "unsolved") rank = 2;
+        const servedAt = state.revisionHistory[question.id] || 0;
+        const item = {
+          sheetId: sheet.sheetId,
+          questionId: question.id,
+          label: `${sheet.chapterName || shortSheetName(sheet.sheetName)}${isPyqSheet(sheet) ? " · PYQ" : ""}`,
+          rank,
+          order,
+          servedAt,
+        };
+        if (servedAt && nowMs - servedAt <= RECENT_MS) stale.push(item);
+        else fresh.push(item);
+      }
+      const prepare = (list, oldestFirst) => {
+        shuffleInPlace(list);
+        if (oldestFirst) list.sort((a, b) => a.servedAt - b.servedAt || a.rank - b.rank);
+        else list.sort((a, b) => a.rank - b.rank);
+        return list.map((item) => ({ sheetId: item.sheetId, questionId: item.questionId, label: item.label }));
+      };
+      if (fresh.length > 0) freshLists.push(prepare(fresh, false));
+      if (stale.length > 0) staleLists.push(prepare(stale, true));
+    }
+    const freshAdded = roundRobinTake(freshLists, count, seen, queue);
+    if (freshAdded < count) roundRobinTake(staleLists, count - freshAdded, seen, queue);
   }
 
   function buildRevisionQueue(today, options = {}) {
@@ -3945,6 +3993,7 @@
       showToast("Today's revision target is complete.");
       return;
     }
+    markRevisionServed(queue);
     state.revision = { active: true, dateKey: todayKey, queue, index: 0 };
     openRevisionQueueItem(0);
     showToast(`Mixed revision started: ${queue.length} questions from today's chapters and hard list.`);
@@ -3970,6 +4019,7 @@
       showToast(`${task.label}: no fresh questions to queue. Opened a sheet.`);
       return;
     }
+    markRevisionServed(queue);
     state.revision = { active: true, dateKey: todayKey, queue, index: 0 };
     openRevisionQueueItem(0);
     showToast(`${task.label}: ${queue.length} mixed questions queued.`);
@@ -3984,6 +4034,7 @@
       showToast("No hard questions due today.");
       return;
     }
+    markRevisionServed(queue);
     state.revision = { active: true, dateKey: todayKey, queue, index: 0 };
     openRevisionQueueItem(0);
     showToast(`Hard revision started: ${queue.length} hard questions queued.`);
@@ -4786,6 +4837,7 @@
     state.customSheets = loadCustomSheets();
     setSheets(mergeSheets(getBaseSheets(), state.customSheets));
     state.progress = loadProgress();
+    state.revisionHistory = loadRevisionHistory();
     state.sync.clientId = getClientId();
     state.sync.queue = loadQueue();
     state.sync.lastSyncAt = cleanIso(readString(STORAGE.lastSync, "")) || null;
