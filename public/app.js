@@ -1689,12 +1689,12 @@
 
   function watermarkIdentity() {
     const user = state.auth && state.auth.user;
-    if (user && ((user.name && user.name.trim()) || (user.email && user.email.trim()))) {
-      const parts = [];
-      if (user.name && user.name.trim()) parts.push(user.name.trim());
-      if (user.email && user.email.trim()) parts.push(user.email.trim());
-      parts.push("SSC MATHS");
-      return parts.join(" • ");
+    if (user) {
+      const name = typeof user.name === "string" ? user.name.trim() : "";
+      const email = typeof user.email === "string" ? user.email.trim() : "";
+      if (name && email) return `${name} • ${email}`;
+      if (name) return name;
+      if (email) return email;
     }
     return "Protected Content";
   }
