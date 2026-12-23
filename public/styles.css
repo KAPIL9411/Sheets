@@ -2169,15 +2169,11 @@ kbd {
 }
 
 .rev-start {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 20px;
+  min-height: 40px;
+  padding: 0 16px;
   border: 0;
-  border-radius: 999px;
-  background: linear-gradient(180deg, var(--accent), var(--accent-hover));
+  border-radius: var(--radius);
+  background: var(--accent);
   color: var(--accent-ink);
   font-family: var(--font-head);
   font-size: 14px;
@@ -2186,24 +2182,16 @@ kbd {
   text-transform: uppercase;
   white-space: nowrap;
   cursor: pointer;
-  box-shadow: 0 8px 20px -10px var(--accent), inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  transition: transform 0.14s var(--ease), filter 0.14s var(--ease), box-shadow 0.14s var(--ease);
+  transition: background 0.14s var(--ease);
 }
 
 .rev-start:hover:not(:disabled) {
-  filter: brightness(1.08);
-  transform: translateY(-1px);
-  box-shadow: 0 10px 24px -10px var(--accent), inset 0 1px 0 rgba(255, 255, 255, 0.22);
-}
-
-.rev-start:active:not(:disabled) {
-  transform: translateY(0);
+  background: var(--accent-hover);
 }
 
 .rev-start:disabled {
   opacity: 0.5;
   cursor: default;
-  box-shadow: none;
 }
 
 .rev-start--head {
@@ -2212,17 +2200,6 @@ kbd {
 
 .rev-score {
   align-self: center;
-}
-
-.rev-start-arrow {
-  font-family: var(--font-body);
-  font-size: 16px;
-  line-height: 1;
-  transition: transform 0.14s var(--ease);
-}
-
-.rev-start:hover:not(:disabled) .rev-start-arrow {
-  transform: translateX(3px);
 }
 
 .rev-note {
