@@ -2472,6 +2472,11 @@ kbd {
     grid-template-columns: var(--sidebar-left) minmax(0, 1fr);
   }
 
+  .app.is-home .arena-inner,
+  .app.is-home .breadcrumb-row {
+    max-width: 1120px;
+  }
+
   .app.is-home.is-left-collapsed {
     grid-template-columns: 0 minmax(0, 1fr);
   }
