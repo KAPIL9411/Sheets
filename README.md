@@ -289,6 +289,8 @@ Progress rows are stored in the `user_progress` table under the Google account's
 | `GET` | `/api/auth/me` | Returns Google sign-in config and the signed-in user, if any. |
 | `POST` | `/api/auth/google` | Verifies `{ "credential": "..." }` (Google ID token), creates a D1 session and sets the HttpOnly cookie. |
 | `POST` | `/api/auth/logout` | Deletes the session row and clears the cookie. |
+| `GET` | `/api/revision-history` | Returns daily-revision rotation history for the signed-in Google account. |
+| `POST` | `/api/revision-history` | Upserts `{ "items": [{ "questionId", "servedAt" }] }` (1–200 items). Requires session. |
 | `GET` | `/api/sync` | Returns all saved progress rows for the signed-in Google account. Requires the session cookie. |
 | `POST` | `/api/sync` | Upserts `{ "changes": [ ... ] }`, 1–100 changes, for the signed-in Google account. Requires the session cookie. |
 | `GET` | `/api/sheets` | Returns the shared imported sheet library from D1. |

@@ -16,6 +16,7 @@
     owner: "ssc-progress-owner-v1",
     theme: "ssc-theme-v1",
     revisionHistory: "ssc-revision-history-v1",
+    revisionPending: "ssc-revision-pending-v1",
   };
 
   const STATUS_TABS = [
@@ -202,6 +203,9 @@
     fontScaleIndex: DEFAULT_FONT_INDEX,
     revision: { active: false, dateKey: "", queue: [], index: 0 },
     revisionHistory: Object.create(null),
+    revisionPending: Object.create(null),
+    revisionSyncing: false,
+    revisionPulling: false,
     drawer: null,
     drawerTrigger: null,
     auth: {
@@ -1333,6 +1337,7 @@
           ? `Progress synced. ${sentTotal} ${sentTotal === 1 ? "change" : "changes"} saved to cloud.`
           : "Progress is up to date.";
         showToast(message);
+        pullRevisionHistory();
       }
     } catch (error) {
       finishSyncFailure("Cloud sync hit an unexpected error. Progress is saved on this device.", { manual, retry: queueCount() > 0 });
@@ -1465,8 +1470,12 @@
     state.sync.lastSyncAt = null;
     state.sync.available = null;
     state.sync.lastError = "";
+    state.revisionHistory = Object.create(null);
+    state.revisionPending = Object.create(null);
     saveProgress();
     saveQueue();
+    saveRevisionHistory();
+    saveRevisionPending();
     try {
       localStorage.removeItem(STORAGE.lastSync);
       localStorage.removeItem(STORAGE.owner);
@@ -1498,6 +1507,7 @@
       setSyncPhase("offline", "Offline · saved locally");
       return;
     }
+    await pullRevisionHistory();
     await syncNow({ pull: true, reason: options.reason || (options.login ? "login" : "initial") });
   }
 
@@ -1633,6 +1643,7 @@
       refreshSyncUI();
       return;
     }
+    pullRevisionHistory();
     if (queueCount() > 0 || state.sync.phase === "offline" || state.sync.phase === "error") {
       syncNow({ pull: true, reason: "online" });
     }
@@ -3611,11 +3622,116 @@
     writeJSON(STORAGE.revisionHistory, state.revisionHistory);
   }
 
+  function loadRevisionPending() {
+    const raw = readJSON(STORAGE.revisionPending, {});
+    const pending = Object.create(null);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return pending;
+    for (const [id, value] of Object.entries(raw)) {
+      const time = typeof value === "number" ? value : Date.parse(value);
+      if (Number.isFinite(time) && time > 0) pending[id] = time;
+    }
+    return pending;
+  }
+
+  function saveRevisionPending() {
+    writeJSON(STORAGE.revisionPending, state.revisionPending);
+  }
+
+  async function flushRevisionHistory() {
+    if (!state.auth.user || !navigator.onLine) return;
+    if (state.revisionSyncing) return;
+    const ids = Object.keys(state.revisionPending);
+    if (ids.length === 0) return;
+    state.revisionSyncing = true;
+    try {
+      for (let offset = 0; offset < ids.length; offset += 200) {
+        const chunk = ids.slice(offset, offset + 200);
+        const items = chunk.map((questionId) => ({
+          questionId,
+          servedAt: new Date(state.revisionPending[questionId]).toISOString(),
+        }));
+        const response = await fetch("/api/revision-history", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ items }),
+        });
+        if (!response.ok) break;
+        for (const item of items) {
+          if (state.revisionPending[item.questionId] === Date.parse(item.servedAt)) {
+            delete state.revisionPending[item.questionId];
+          }
+        }
+        saveRevisionPending();
+      }
+    } catch (error) {
+      /* Keep pending entries; they retry on the next sync or online event. */
+    } finally {
+      state.revisionSyncing = false;
+    }
+  }
+
+  function mergeRemoteRevisionHistory(remoteItems) {
+    let merged = false;
+    let queued = false;
+    const remoteMap = new Map();
+    for (const raw of remoteItems) {
+      if (!raw || typeof raw !== "object" || typeof raw.questionId !== "string") continue;
+      const servedAt = typeof raw.servedAt === "number" ? raw.servedAt : Date.parse(raw.servedAt);
+      if (!Number.isFinite(servedAt) || servedAt <= 0) continue;
+      remoteMap.set(raw.questionId, servedAt);
+      const local = state.revisionHistory[raw.questionId] || 0;
+      if (servedAt > local) {
+        state.revisionHistory[raw.questionId] = servedAt;
+        merged = true;
+      }
+    }
+    for (const [questionId, localTime] of Object.entries(state.revisionHistory)) {
+      const remoteTime = remoteMap.get(questionId) || 0;
+      const pendingTime = state.revisionPending[questionId] || 0;
+      if (localTime > remoteTime && localTime > pendingTime) {
+        state.revisionPending[questionId] = localTime;
+        queued = true;
+      }
+    }
+    if (merged) saveRevisionHistory();
+    if (queued) saveRevisionPending();
+    return { merged, queued };
+  }
+
+  async function pullRevisionHistory() {
+    if (!state.auth.user || !navigator.onLine) return;
+    if (state.revisionPulling) return;
+    state.revisionPulling = true;
+    try {
+      const response = await fetch("/api/revision-history", {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!response.ok) return;
+      const data = await readJsonSafe(response);
+      if (!data || !Array.isArray(data.history)) return;
+      mergeRemoteRevisionHistory(data.history);
+      await flushRevisionHistory();
+    } catch (error) {
+      /* Offline or server unavailable; local rotation still works. */
+    } finally {
+      state.revisionPulling = false;
+    }
+  }
+
   function markRevisionServed(queue) {
     if (!queue || queue.length === 0) return;
     const now = Date.now();
-    for (const item of queue) state.revisionHistory[item.questionId] = now;
+    for (const item of queue) {
+      state.revisionHistory[item.questionId] = now;
+      state.revisionPending[item.questionId] = now;
+    }
     saveRevisionHistory();
+    saveRevisionPending();
+    flushRevisionHistory();
   }
 
   function revisionPlanForDay(dayIndex) {
@@ -4838,6 +4954,7 @@
     setSheets(mergeSheets(getBaseSheets(), state.customSheets));
     state.progress = loadProgress();
     state.revisionHistory = loadRevisionHistory();
+    state.revisionPending = loadRevisionPending();
     state.sync.clientId = getClientId();
     state.sync.queue = loadQueue();
     state.sync.lastSyncAt = cleanIso(readString(STORAGE.lastSync, "")) || null;

@@ -121,3 +121,16 @@ CREATE TABLE IF NOT EXISTS note_upload_tokens (
 
 CREATE INDEX IF NOT EXISTS idx_note_upload_tokens_expires
   ON note_upload_tokens (expires_at);
+
+-- Daily revision rotation: when each question was last queued for a Google account.
+-- Keeps next week's revision queue fresh across devices.
+CREATE TABLE IF NOT EXISTS revision_history (
+  user_id TEXT NOT NULL,
+  question_id TEXT NOT NULL,
+  served_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, question_id),
+  FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_revision_history_user_served
+  ON revision_history (user_id, served_at);
