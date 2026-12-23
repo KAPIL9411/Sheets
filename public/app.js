@@ -38,7 +38,7 @@
       tasks: [
         { key: "mixture", label: "Mixture & Alligation", short: "Mixture", test: (text) => /mixture|alligation/.test(text) },
         { key: "percentage", label: "Percentage", short: "Percentage", test: (text) => /percentage/.test(text) },
-        { key: "ratio", label: "Ratio & Proportion", short: "Ratio", test: (text) => /(ratio|proportion)/.test(text) && !/trigono/.test(text) },
+        { key: "ratio", label: "Ratio & Proportion", short: "Ratio", test: (text) => /(\bratio\b|proportion)/.test(text) && !/trigono/.test(text) },
       ],
     },
     {
@@ -85,8 +85,9 @@
       label: "Saturday",
       short: "Sat",
       tasks: [
-        { key: "geometry", label: "Geometry", short: "Geometry", test: (text) => /geometry/.test(text) && !/coordinate/.test(text) },
-        { key: "mensuration", label: "Mensuration 2D & 3D", short: "Mensuration", test: (text) => /mensuration|\b2d\b|\b3d\b|area.*volume|volume.*area/.test(text) },
+        { key: "geometry", label: "Geometry", short: "Geometry", test: (text) => /geometry/.test(text) && !/coordinate|co ordinate|solid|\b3d\b/.test(text) },
+        { key: "mensuration2d", label: "Mensuration 2D", short: "Men 2D", test: (text) => /\b2d\b/.test(text) || (/mensuration/.test(text) && !/\b3d\b/.test(text) && !/volume|solid/.test(text)) || /plane (figure|geometry)/.test(text) },
+        { key: "mensuration3d", label: "Mensuration 3D", short: "Men 3D", test: (text) => /\b3d\b/.test(text) || /solid|volume|surface area/.test(text) || /cuboid|cylinder|cone|sphere|hemisphere|prism|pyramid/.test(text) },
       ],
     },
     {
@@ -96,7 +97,7 @@
       tasks: [
         { key: "partnership", label: "Partnership", short: "Partnership", test: (text) => /partner/.test(text) },
         { key: "quadratic", label: "Quadratic Equations", short: "Quadratic Eq.", test: (text) => /quadratic|\bqe\b/.test(text) },
-        { key: "coordinate", label: "Coordinate Geometry", short: "Coordinate", test: (text) => /coordinate/.test(text) },
+        { key: "coordinate", label: "Coordinate Geometry", short: "Coordinate", test: (text) => /coordinate|co ordinate/.test(text) },
       ],
     },
   ];
