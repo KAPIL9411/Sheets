@@ -198,6 +198,7 @@
     timedPractice: false,
     sheetView: "sheets",
     fontScaleIndex: DEFAULT_FONT_INDEX,
+    revision: { active: false, dateKey: "", queue: [], index: 0 },
     drawer: null,
     drawerTrigger: null,
     auth: {
@@ -1859,6 +1860,11 @@
   }
 
   function navigate(direction) {
+    const rev = activeRevision();
+    if (rev) {
+      stepRevision(direction);
+      return;
+    }
     const filtered = getFilteredQuestions();
     if (filtered.length === 0) return;
     const current = getActiveQuestion();
@@ -1882,6 +1888,7 @@
   function switchSheet(sheetId) {
     const sheet = getSheet(sheetId);
     if (!sheet) return;
+    exitRevision();
     const changed = !state.practicing || sheetId !== state.activeSheetId;
     if (changed) queueCurrentTime();
     state.practicing = true;
@@ -1951,6 +1958,7 @@
   function goToQuestion(questionId) {
     const sheet = getActiveSheet();
     if (!sheet || !sheet.questions.some((question) => question.id === questionId)) return;
+    exitRevision();
     if (mobileQuery.matches) closeDrawers({ restoreFocus: false });
     if (questionId === state.activeQuestionId) return;
     setActiveQuestion(questionId, { scrollTop: true });
@@ -2449,6 +2457,10 @@
     announce(isRight
       ? `Correct. Option ${OPTION_KEYS[index]} is the answer.`
       : `Incorrect. You chose option ${OPTION_KEYS[index]}. The correct answer is option ${OPTION_KEYS[question.answer]}.`);
+    const activeRev = activeRevision();
+    if (activeRev && activeRev.queue.length > 0 && activeRev.queue.every((item) => isAttemptedOn(item.questionId, activeRev.dateKey))) {
+      showToast("Revision session complete. All queued questions are done today.");
+    }
   }
 
   function selectIfUnanswered(index) {
@@ -3632,6 +3644,7 @@
         hard,
         target: total > 0 ? Math.min(baseTarget, total) : 0,
         sheetId: bestSheet,
+        sheets: matched.flatMap((chapter) => chapter.sheets),
       };
     });
 
@@ -3705,7 +3718,7 @@
         ? "No sheet imported for this chapter yet"
         : `${done} / ${task.target} done today · ${task.total} in library${task.hard ? ` · ${task.hard} hard` : ""}`;
       const action = task.sheetId
-        ? `<button type="button" class="rev-task-btn" data-rev-sheet="${esc(task.sheetId)}">${isDone ? "Practice more" : "Start"}</button>`
+        ? `<button type="button" class="rev-task-btn" data-rev-task="${esc(task.key)}">${isDone ? "Practice more" : "Start"}</button>`
         : '<button type="button" class="rev-task-btn" disabled>No sheet</button>';
       return `<div class="rev-task${isDone ? " is-done" : ""}">
         <div class="rev-task-main">
@@ -3724,7 +3737,7 @@
       ? "No hard questions yet. Press H on a tough question to add it."
       : `${hardDone} / ${today.hardTarget} done today · ${today.hardTotal} hard marked · ${today.hardDue.length} due`;
     const hardAction = today.hardDue.length > 0
-      ? `<button type="button" class="rev-task-btn" data-rev-question="${esc(today.hardDue[0].id)}">Review</button>`
+      ? `<button type="button" class="rev-task-btn" data-rev-hard="1">Review</button>`
       : `<button type="button" class="rev-task-btn" disabled>${hardComplete ? "Done" : "None"}</button>`;
 
     const hardListHtml = today.hardDue.length > 0
@@ -3782,7 +3795,201 @@
     </section>`;
   }
 
+  function activeRevision() {
+    const rev = state.revision;
+    if (!rev || !rev.active) return null;
+    if (rev.dateKey !== localDateKey(new Date())) return null;
+    return rev;
+  }
+
+  function exitRevision() {
+    if (!state.revision || !state.revision.active) return;
+    state.revision = { active: false, dateKey: "", queue: [], index: 0 };
+  }
+
+  function shuffleInPlace(list) {
+    for (let i = list.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const temp = list[i];
+      list[i] = list[j];
+      list[j] = temp;
+    }
+    return list;
+  }
+
+  function roundRobinTake(lists, count, seen, queue) {
+    let added = 0;
+    let round = 0;
+    let progressed = true;
+    while (added < count && progressed) {
+      progressed = false;
+      for (const list of lists) {
+        if (added >= count) break;
+        const item = list[round];
+        if (!item) continue;
+        progressed = true;
+        if (seen.has(item.questionId)) continue;
+        seen.add(item.questionId);
+        queue.push(item);
+        added += 1;
+      }
+      round += 1;
+    }
+  }
+
+  function pickTaskQuestions(task, count, todayKey, seen, queue) {
+    const lists = shuffleInPlace(task.sheets.slice()).map((sheet) => {
+      const candidates = sheet.questions
+        .filter((question) => !isAttemptedOn(question.id, todayKey))
+        .map((question, order) => {
+          const record = state.progress[question.id];
+          const status = record ? record.status : "unsolved";
+          let rank = 3;
+          if (status === "wrong") rank = 0;
+          else if (record && record.isHard) rank = 1;
+          else if (status === "unsolved") rank = 2;
+          return { question, rank, order };
+        });
+      shuffleInPlace(candidates);
+      candidates.sort((a, b) => a.rank - b.rank || a.order - b.order);
+      return candidates.map((item) => ({
+        sheetId: sheet.sheetId,
+        questionId: item.question.id,
+        label: sheet.chapterName || shortSheetName(sheet.sheetName),
+      }));
+    }).filter((list) => list.length > 0);
+    roundRobinTake(lists, count, seen, queue);
+  }
+
+  function buildRevisionQueue(today, options = {}) {
+    const todayKey = localDateKey(new Date());
+    const queue = [];
+    const seen = new Set();
+    if (!options.hardOnly) {
+      const tasks = options.taskKey
+        ? today.tasks.filter((task) => task.key === options.taskKey)
+        : today.tasks;
+      for (const task of tasks) {
+        const need = Math.max(0, task.target - Math.min(task.done, task.target));
+        if (need <= 0) continue;
+        pickTaskQuestions(task, need, todayKey, seen, queue);
+      }
+    }
+    if (!options.taskKey) {
+      const hardNeed = today.hardTarget - Math.min(today.hardDone, today.hardTarget);
+      if (hardNeed > 0) {
+        const groups = new Map();
+        for (const item of today.hardDue) {
+          if (seen.has(item.id)) continue;
+          if (!groups.has(item.sheetId)) groups.set(item.sheetId, []);
+          groups.get(item.sheetId).push({
+            sheetId: item.sheetId,
+            questionId: item.id,
+            label: item.chapterName || shortSheetName(item.sheetName),
+            status: item.status,
+          });
+        }
+        const lists = shuffleInPlace(Array.from(groups.values())).map((list) => (
+          shuffleInPlace(list).sort((a, b) => (a.status === "wrong" ? 0 : 1) - (b.status === "wrong" ? 0 : 1))
+        ));
+        roundRobinTake(lists, hardNeed, seen, queue);
+      }
+    }
+    return queue;
+  }
+
+  function openRevisionQueueItem(index) {
+    const rev = activeRevision();
+    if (!rev || !rev.queue[index]) return;
+    const item = rev.queue[index];
+    const loc = locateQuestion(item.questionId);
+    if (!loc) return;
+    rev.index = index;
+    queueCurrentTime();
+    state.practicing = true;
+    state.activeSheetId = loc.sheet.sheetId;
+    state.activeQuestionId = loc.question.id;
+    state.topic = "All";
+    state.status = "all";
+    state.noteOpen = false;
+    const key = chapterKeyFor(loc.sheet.subject, loc.sheet.chapterId);
+    if (!state.expanded.has(key)) state.expanded.add(key);
+    saveSettings();
+    renderAll({ scrollTop: true });
+    closeDrawers({ restoreFocus: false });
+  }
+
+  function stepRevision(direction) {
+    const rev = activeRevision();
+    if (!rev) return;
+    const next = rev.index + direction;
+    if (next < 0 || next >= rev.queue.length) return;
+    openRevisionQueueItem(next);
+  }
+
+  function startTodayRevision() {
+    const now = new Date();
+    const todayKey = localDateKey(now);
+    const today = buildRevisionDay(revisionPlanForDay(now.getDay()), todayKey);
+    if (today.totalTarget === 0) {
+      showToast("Import sheets to get your daily target.");
+      return;
+    }
+    if (today.totalDone >= today.totalTarget) {
+      showToast("Today's revision target is complete.");
+      return;
+    }
+    const queue = buildRevisionQueue(today);
+    if (queue.length === 0) {
+      showToast("Today's revision target is complete.");
+      return;
+    }
+    state.revision = { active: true, dateKey: todayKey, queue, index: 0 };
+    openRevisionQueueItem(0);
+    showToast(`Mixed revision started: ${queue.length} questions from today's chapters and hard list.`);
+  }
+
+  function startRevisionTask(taskKey) {
+    const now = new Date();
+    const todayKey = localDateKey(now);
+    const today = buildRevisionDay(revisionPlanForDay(now.getDay()), todayKey);
+    const task = today.tasks.find((item) => item.key === taskKey);
+    if (!task || !task.sheetId) {
+      showToast("No sheet imported for this chapter yet.");
+      return;
+    }
+    if (task.done >= task.target) {
+      switchSheet(task.sheetId);
+      showToast(`${task.label}: today's target is done. Extra practice opened.`);
+      return;
+    }
+    const queue = buildRevisionQueue(today, { taskKey });
+    if (queue.length === 0) {
+      switchSheet(task.sheetId);
+      showToast(`${task.label}: no fresh questions to queue. Opened a sheet.`);
+      return;
+    }
+    state.revision = { active: true, dateKey: todayKey, queue, index: 0 };
+    openRevisionQueueItem(0);
+    showToast(`${task.label}: ${queue.length} mixed questions queued.`);
+  }
+
+  function startHardRevision() {
+    const now = new Date();
+    const todayKey = localDateKey(now);
+    const today = buildRevisionDay(revisionPlanForDay(now.getDay()), todayKey);
+    const queue = buildRevisionQueue(today, { hardOnly: true });
+    if (queue.length === 0) {
+      showToast("No hard questions due today.");
+      return;
+    }
+    state.revision = { active: true, dateKey: todayKey, queue, index: 0 };
+    openRevisionQueueItem(0);
+    showToast(`Hard revision started: ${queue.length} hard questions queued.`);
+  }
+
   function openRevisionQuestion(questionId) {
+    exitRevision();
     const loc = locateQuestion(questionId);
     if (!loc) return;
     if (!state.practicing || state.activeSheetId !== loc.sheet.sheetId) {
@@ -3794,30 +4001,6 @@
     }
     if (state.activeQuestionId !== questionId) setActiveQuestion(questionId, { scrollTop: true });
     closeDrawers({ restoreFocus: false });
-  }
-
-  function startTodayRevision() {
-    const now = new Date();
-    const today = buildRevisionDay(revisionPlanForDay(now.getDay()), localDateKey(now));
-    if (today.totalTarget === 0) {
-      showToast("Import sheets to get your daily target.");
-      return;
-    }
-    if (today.totalDone >= today.totalTarget) {
-      showToast("Today's revision target is complete.");
-      return;
-    }
-    const nextTask = today.tasks.find((task) => task.sheetId && task.done < task.target);
-    if (nextTask) {
-      switchSheet(nextTask.sheetId);
-      showToast(`${nextTask.label}: ${nextTask.target - nextTask.done} more to hit today's target.`);
-      return;
-    }
-    if (today.hardDue.length > 0 && today.hardDone < today.hardTarget) {
-      openRevisionQuestion(today.hardDue[0].id);
-      return;
-    }
-    showToast("Today's revision target is complete.");
   }
 
   function renderHome() {
@@ -3977,7 +4160,31 @@
       ? renderRich(question.note)
       : '<span class="solution-empty">No solution added for this question.</span>';
 
+    const rev = activeRevision();
+    let revBannerHtml = "";
+    if (rev) {
+      const revItem = rev.queue[rev.index] || null;
+      const revDone = rev.queue.filter((item) => isAttemptedOn(item.questionId, rev.dateKey)).length;
+      const currentCounted = isAttemptedOn(question.id, rev.dateKey);
+      const revTip = answered && !currentCounted
+        ? "Already answered earlier. Press Reset Question, then solve again to count it today."
+        : currentCounted ? "Counted in today's target." : "";
+      revBannerHtml = `<div class="rev-banner" role="status">
+        <div class="rev-banner-main">
+          <span class="rev-banner-title">Daily Revision · ${esc(revisionPlanForDay(new Date().getDay()).label)}</span>
+          <span class="rev-banner-meta">Question ${rev.index + 1} of ${rev.queue.length}${revItem && revItem.label ? ` · ${esc(revItem.label)}` : ""} · ${revDone} of ${rev.queue.length} done today</span>
+          ${revTip ? `<span class="rev-banner-tip">${esc(revTip)}</span>` : ""}
+        </div>
+        <div class="rev-banner-actions">
+          <button type="button" class="rev-banner-btn" data-action="rev-prev"${rev.index <= 0 ? " disabled" : ""}>Back</button>
+          <button type="button" class="rev-banner-btn" data-action="rev-next"${rev.index >= rev.queue.length - 1 ? " disabled" : ""}>Next</button>
+          <button type="button" class="rev-banner-btn rev-banner-exit" data-action="rev-exit">Exit</button>
+        </div>
+      </div>`;
+    }
+
     els.arenaInner.innerHTML = `
+      ${revBannerHtml}
       <header class="q-head">
         <div class="q-head-left">
           <div class="q-number"><span class="q-number-main">Q${question.qNo}</span><span class="q-number-of">of ${sheet.questions.length}</span></div>
@@ -4053,8 +4260,14 @@
       const inFiltered = filtered.some((item) => item.id === question.id);
       canNavigate = filtered.length > 1 || !inFiltered;
     }
-    els.backBtn.disabled = !canNavigate;
-    els.nextBtn.disabled = !canNavigate;
+    const rev = activeRevision();
+    if (rev) {
+      els.backBtn.disabled = rev.index <= 0;
+      els.nextBtn.disabled = rev.index >= rev.queue.length - 1;
+    } else {
+      els.backBtn.disabled = !canNavigate;
+      els.nextBtn.disabled = !canNavigate;
+    }
     els.solutionBtn.disabled = !question;
     els.resetBtn.disabled = !question;
     if (els.editSheetBtn) els.editSheetBtn.disabled = !state.practicing || !getSheet(state.activeSheetId);
@@ -4107,6 +4320,7 @@
 
   function goHome() {
     if (!state.practicing) return;
+    exitRevision();
     queueCurrentTime();
     state.practicing = false;
     state.activeSheetId = null;
@@ -4262,10 +4476,17 @@
       return;
     }
 
-    const revSheet = target.closest("[data-rev-sheet]");
-    if (revSheet && els.arenaInner.contains(revSheet)) {
-      if (event.detail > 0) revSheet.blur();
-      switchSheet(revSheet.getAttribute("data-rev-sheet"));
+    const revTask = target.closest("[data-rev-task]");
+    if (revTask && els.arenaInner.contains(revTask)) {
+      if (event.detail > 0) revTask.blur();
+      startRevisionTask(revTask.getAttribute("data-rev-task"));
+      return;
+    }
+
+    const revHard = target.closest("[data-rev-hard]");
+    if (revHard && els.arenaInner.contains(revHard)) {
+      if (event.detail > 0) revHard.blur();
+      startHardRevision();
       return;
     }
 
@@ -4305,6 +4526,13 @@
     else if (action === "font-dec") stepReadingScale(-1);
     else if (action === "font-inc") stepReadingScale(1);
     else if (action === "font-reset") resetReadingScale();
+    else if (action === "rev-prev") stepRevision(-1);
+    else if (action === "rev-next") stepRevision(1);
+    else if (action === "rev-exit") {
+      exitRevision();
+      renderAll();
+      announce("Revision session ended.");
+    }
     else if (action === "clear-filters") clearFilters();
   }
 
