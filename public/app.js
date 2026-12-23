@@ -1771,7 +1771,7 @@
     if (!force && key === watermarkKey && target.parentElement === arena) return;
     watermarkKey = key;
 
-    const fill = light ? "rgba(0, 0, 0, 0.055)" : "rgba(255, 255, 255, 0.04)";
+    const fill = light ? "rgba(0, 0, 0, 0.03)" : "rgba(255, 255, 255, 0.022)";
     const fontSize = Math.round(15 * scale * 100) / 100;
     const tileWidth = Math.round(Math.max(340, text.length * 8.4 + 90) * scale);
     const tileHeight = Math.round(170 * scale);
