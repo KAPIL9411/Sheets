@@ -1985,12 +1985,12 @@ kbd {
 }
 
 .rev-day.is-today {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  border-color: var(--correct-border);
+  background: var(--correct-bg);
 }
 
 .rev-day.is-today .rev-day-name {
-  color: var(--accent-text);
+  color: var(--correct-text);
 }
 
 .rev-day.is-today .rev-day-chapters {
