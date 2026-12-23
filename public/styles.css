@@ -1874,9 +1874,9 @@ kbd {
 .rev-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 10px 18px;
+  gap: 12px 18px;
 }
 
 .rev-head > div:first-child {
@@ -2207,8 +2207,11 @@ kbd {
 }
 
 .rev-start--head {
-  align-self: center;
   margin-left: auto;
+}
+
+.rev-score {
+  align-self: center;
 }
 
 .rev-start-arrow {
