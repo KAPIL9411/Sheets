@@ -5065,7 +5065,6 @@
   }
 
   function renderCalcCard() {
-    const now = new Date();
     const today = calcTodayRecord(false) || { seconds: 0, attempts: 0, correct: 0 };
     const seconds = today.seconds || 0;
     const minutesDone = Math.min(15, Math.floor(seconds / 60));
@@ -5082,7 +5081,7 @@
       <header class="calc-card-head">
         <div>
           <div class="home-kicker">SSC CGL Calculation</div>
-          <h2 class="calc-title">Daily Calculation Drill · ${dateLabelFor(now)}</h2>
+          <h2 class="calc-title">Daily Calculation Drill</h2>
           <p class="calc-sub">${esc(sub)}</p>
         </div>
         <button type="button" class="rev-start rev-start--head" data-calc-start>Start ${duration}-min drill</button>
