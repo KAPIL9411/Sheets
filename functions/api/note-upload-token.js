@@ -12,6 +12,7 @@ import { getSessionUser, hasDatabase, randomToken, sha256Hex } from "../_lib/aut
 
 const TOKEN_TTL_MS = 2 * 60 * 60 * 1000;
 const MAX_ID_LENGTH = 120;
+const REVISION_TOKEN_MARKER = "__revision__";
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -65,10 +66,21 @@ export async function onRequestPost({ request, env }) {
     return fail(400, "invalid_body", "The request body must be a JSON object.");
   }
 
-  const questionId = cleanId(body.questionId);
-  if (!questionId) return fail(400, "invalid_question", "questionId is required.");
-  const sheetId = cleanId(body.sheetId);
-  const chapterId = cleanId(body.chapterId);
+  const isRevision = body.kind === "revision";
+  let questionId;
+  let sheetId;
+  let chapterId;
+  if (isRevision) {
+    questionId = REVISION_TOKEN_MARKER;
+    sheetId = "";
+    chapterId = cleanId(body.chapterKey || body.chapterId);
+    if (!chapterId) return fail(400, "invalid_chapter", "chapterKey is required.");
+  } else {
+    questionId = cleanId(body.questionId);
+    if (!questionId) return fail(400, "invalid_question", "questionId is required.");
+    sheetId = cleanId(body.sheetId);
+    chapterId = cleanId(body.chapterId);
+  }
 
   const token = randomToken();
   const tokenHash = await sha256Hex(token);
@@ -90,7 +102,7 @@ export async function onRequestPost({ request, env }) {
     return json({
       ok: true,
       token,
-      url: `${origin}/note-upload.html?t=${token}`,
+      url: `${origin}/note-upload.html?t=${token}${isRevision ? "&k=revision" : ""}`,
       expiresAt,
       serverTime: now.toISOString(),
     });

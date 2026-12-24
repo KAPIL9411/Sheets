@@ -3574,6 +3574,34 @@ kbd {
 .user-note-input { width: 100%; min-height: 78px; resize: vertical; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font: inherit; line-height: 1.5; }
 .user-note-input:focus { outline: none; border-color: var(--border-strong); }
 
+/* Chapter revision sheet: handwritten pages + phone QR */
+.chap-rev { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.chap-rev-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; }
+.chap-rev-head-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.chap-rev-title { color: var(--text); font-family: var(--font-head); font-size: 14px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.chap-rev-meta { color: var(--text-2); font-size: 11.5px; line-height: 1.35; }
+.chap-rev-qr-btn { flex: 0 0 auto; min-height: 32px; padding: 5px 11px; border: 1px solid var(--border-strong); border-radius: 999px; background: transparent; color: var(--text); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.chap-rev-qr-btn:hover, .chap-rev-qr-btn[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+.chap-rev-qr-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chap-rev-empty { margin: 8px 0 0; color: var(--text-2); font-size: 12px; line-height: 1.45; }
+.chap-rev-error { color: var(--wrong-text, #ef7a7a); }
+.chap-rev-pages { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+.chap-rev-page { margin: 0; width: 132px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--bg); }
+.chap-rev-open { display: block; width: 100%; padding: 0; border: 0; background: #ffffff; cursor: zoom-in; }
+.chap-rev-open img { display: block; width: 100%; height: 168px; object-fit: contain; background: #ffffff; }
+.chap-rev-open:hover img, .chap-rev-open:focus-visible img { opacity: 0.92; }
+.chap-rev-open:focus-visible { outline: 2px solid var(--border-strong); outline-offset: -2px; }
+.chap-rev-page figcaption { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 8px; color: var(--text-2); font-size: 11px; border-top: 1px solid var(--border); }
+.chap-rev-delete { flex: 0 0 auto; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: #e5484d; font: inherit; font-size: 10.5px; font-weight: 600; cursor: pointer; }
+.chap-rev-delete:hover { border-color: #e5484d; background: rgba(229, 72, 77, 0.12); }
+.chap-rev-delete:focus-visible { outline: 2px solid #e5484d; outline-offset: 2px; }
+.chap-rev-qr-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+@media (max-width: 640px) {
+  .chap-rev-pages { gap: 8px; }
+  .chap-rev-page { width: calc(50% - 4px); }
+  .chap-rev-open img { height: 140px; }
+}
+
 /* Handwritten solution photo + QR upload */
 .note-photo { margin-top: 10px; }
 .note-photo-grid { display: flex; flex-wrap: wrap; gap: 12px; align-items: stretch; }

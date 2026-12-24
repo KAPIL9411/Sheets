@@ -1,7 +1,7 @@
-/* Phone upload page for handwritten solution photos.
-   Opened by scanning the per-question QR code in the main app.
-   Lets the user crop unwanted area, compresses the photo on the phone,
-   then uploads the JPEG to D1. */
+/* Phone upload page for handwritten solution photos and chapter revision
+   sheet pages. Opened by scanning a QR code in the main app (question QR or
+   chapter revision sheet QR). Lets the user crop unwanted area, compresses
+   the photo on the phone, then uploads the JPEG to D1. */
 (function () {
   "use strict";
 
@@ -28,7 +28,10 @@
   const cropUseBtn = $("cropUseBtn");
   const cropCancelBtn = $("cropCancelBtn");
 
-  const token = new URLSearchParams(window.location.search).get("t") || "";
+  const params = new URLSearchParams(window.location.search);
+  const token = params.get("t") || "";
+  const isRevision = params.get("k") === "revision";
+  const uploadEndpoint = isRevision ? "/api/revision-sheet" : "/api/note-image";
   let busy = false;
   let cropOpen = false;
   let previewUrl = "";
@@ -145,7 +148,7 @@
   }
 
   async function uploadPhoto(blob) {
-    const response = await fetch(`/api/note-image?token=${encodeURIComponent(token)}`, {
+    const response = await fetch(`${uploadEndpoint}?token=${encodeURIComponent(token)}`, {
       method: "POST",
       headers: { "Content-Type": "image/jpeg", Accept: "application/json" },
       body: blob,
@@ -321,8 +324,12 @@
       meta.textContent = `${result.width} × ${result.height} px · ${formatBytes(data.byteSize || result.blob.size)} saved`;
       meta.classList.remove("hidden");
       savedBox.classList.add("is-visible");
-      setStatus("Saved to the question in your cloud account.", "ok");
-      hint.textContent = "Scan the QR code again to add or replace the photo later.";
+      setStatus(isRevision
+        ? "Saved to the chapter revision sheet in your cloud account."
+        : "Saved to the question in your cloud account.", "ok");
+      hint.textContent = isRevision
+        ? "Scan the QR code again to add another page later. Delete pages in the app if needed."
+        : "Scan the QR code again to add or replace the photo later.";
       hint.classList.remove("hidden");
     } catch (error) {
       hint.classList.remove("hidden");
@@ -362,14 +369,31 @@
     if (!busy && !cropOpen) input.click();
   });
 
+  if (isRevision) {
+    document.title = "Add revision sheet page — SheetsPractice";
+    const titleEl = $("pageTitle");
+    const leadEl = $("pageLead");
+    if (titleEl) titleEl.textContent = "Add revision sheet page";
+    if (leadEl) leadEl.textContent = "Take a clear photo of your handwritten revision sheet page. The photo is compressed on this phone and saved to the chapter revision sheet in your cloud account.";
+    savedBox.textContent = "Revision sheet page saved to this chapter. You can close this page.";
+    retakeBtn.textContent = "Take another page";
+  }
+
   if (!tokenValid()) {
     label.classList.add("hidden");
     hint.classList.add("hidden");
-    setStatus("This QR code link is not valid. Scan the QR code again from the question.", "error");
+    setStatus(
+      isRevision
+        ? "This QR code link is not valid. Scan the QR code again from the chapter revision sheet."
+        : "This QR code link is not valid. Scan the QR code again from the question.",
+      "error"
+    );
     return;
   }
 
-  hint.textContent = "Tap Open Camera and take a photo of your handwritten solution.";
+  hint.textContent = isRevision
+    ? "Tap Open Camera and take a photo of your handwritten revision sheet page."
+    : "Tap Open Camera and take a photo of your handwritten solution.";
   setBusy(false);
   setStatus("");
 })();

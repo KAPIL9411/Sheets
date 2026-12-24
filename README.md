@@ -211,6 +211,17 @@ Sign in with Google, open a question, and look below **Your note**. A small QR c
 
 Photos are stored in D1 (`note_images`, one per Google account and question) and served only to the signed-in owner through `/api/note-image`. Tokens are stored hashed in `note_upload_tokens` and expire after 2 hours. Scan a fresh QR code to add or replace the photo. Run `npm run db:remote` once after updating to create the two new tables.
 
+### Chapter revision sheets (QR upload)
+
+Every chapter block on the home page has a **Revision Sheet** area. It holds 1–2 handwritten pages for that chapter.
+
+1. Sign in with Google and tap **Add via phone QR** in the chapter block.
+2. Scan the QR code with your phone camera. It opens `/note-upload.html?t=...&k=revision` with a short-lived token (2 hours) for that chapter.
+3. Tap **Open Camera**, crop, and use the photo. The phone compresses it to JPEG and uploads one page.
+4. The page appears in the chapter block. Click it to open full size. Use **Delete** to remove a page, or scan again to add a second page. A chapter holds up to 8 pages.
+
+Pages are stored in D1 (`revision_sheets`, one row per page and chapter key) and served only to the signed-in owner through `/api/revision-sheet`. Run `npm run db:remote` once after updating to create the new table.
+
 ### Adding chapterwise sheets
 
 1. Write one JSON file per sheet, using the schema above.
@@ -287,6 +298,10 @@ Progress rows are stored in the `user_progress` table under the Google account's
 | `POST` | `/api/auth/logout` | Deletes the session row and clears the cookie. |
 | `GET` | `/api/revision-history` | Returns daily-revision rotation history for the signed-in Google account. |
 | `POST` | `/api/revision-history` | Upserts `{ "items": [{ "questionId", "servedAt" }] }` (1–200 items). Requires session. |
+| `GET` | `/api/revision-sheet?meta=1` | Returns chapter revision sheet page metadata for the signed-in Google account. |
+| `GET` | `/api/revision-sheet?chapterKey=...&pageId=...` | Returns one revision sheet page as JPEG. Requires session. |
+| `POST` | `/api/revision-sheet?token=...` | Phone upload of one revision sheet page as raw JPEG bytes using a chapter QR token. |
+| `DELETE` | `/api/revision-sheet?chapterKey=...&pageId=...` | Deletes one revision sheet page. Requires session. |
 | `GET` | `/api/sync` | Returns all saved progress rows for the signed-in Google account. Requires the session cookie. |
 | `POST` | `/api/sync` | Upserts `{ "changes": [ ... ] }`, 1–100 changes, for the signed-in Google account. Requires the session cookie. |
 | `GET` | `/api/sheets` | Returns the shared imported sheet library from D1. |

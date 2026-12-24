@@ -134,3 +134,23 @@ CREATE TABLE IF NOT EXISTS revision_history (
 
 CREATE INDEX IF NOT EXISTS idx_revision_history_user_served
   ON revision_history (user_id, served_at);
+
+-- Handwritten chapter revision sheets saved from a phone through a QR code.
+-- Each row is one page (base64 JPEG, compressed on the phone) for one Google
+-- account and chapter. A chapter can hold several pages, usually 1 or 2.
+CREATE TABLE IF NOT EXISTS revision_sheets (
+  user_id TEXT NOT NULL,
+  chapter_key TEXT NOT NULL,
+  page_id TEXT NOT NULL,
+  position INTEGER NOT NULL DEFAULT 0,
+  mime TEXT NOT NULL DEFAULT 'image/jpeg',
+  data_base64 TEXT NOT NULL,
+  byte_size INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, chapter_key, page_id),
+  FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_revision_sheets_user_chapter
+  ON revision_sheets (user_id, chapter_key, position);

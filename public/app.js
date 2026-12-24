@@ -250,6 +250,14 @@
       seq: 0,
       timer: null,
     },
+    chapterRev: {
+      userId: "",
+      loaded: false,
+      loading: false,
+      error: "",
+      pages: Object.create(null),
+      qr: { chapterKey: "", token: "", url: "", expiresAt: 0, status: "idle", error: "", seq: 0, timer: null },
+    },
   };
 
   // ── Small utilities ────────────────────────────────────────────────────
@@ -2293,6 +2301,290 @@
     if (np.timer === null) startNotePhotoTimer();
   }
 
+  // ── Chapter revision sheets (handwritten pages via phone QR) ───────────
+
+  function chapterRevPages(chapterKey) {
+    const pages = state.chapterRev.pages[chapterKey];
+    return Array.isArray(pages) ? pages : [];
+  }
+
+  function findChapterByKey(key) {
+    for (const subject of state.hierarchy) {
+      for (const chapter of subject.chapters) {
+        if (chapter.key === key) return chapter;
+      }
+    }
+    return null;
+  }
+
+  function stopChapterRevTimer() {
+    const qr = state.chapterRev.qr;
+    if (qr.timer !== null) {
+      window.clearInterval(qr.timer);
+      qr.timer = null;
+    }
+  }
+
+  function closeChapterRevQr() {
+    stopChapterRevTimer();
+    const qr = state.chapterRev.qr;
+    qr.seq += 1;
+    qr.chapterKey = "";
+    qr.token = "";
+    qr.url = "";
+    qr.expiresAt = 0;
+    qr.status = "idle";
+    qr.error = "";
+  }
+
+  function resetChapterRev(userId) {
+    closeChapterRevQr();
+    const cr = state.chapterRev;
+    cr.userId = userId || "";
+    cr.loaded = false;
+    cr.loading = false;
+    cr.error = "";
+    cr.pages = Object.create(null);
+  }
+
+  function renderHomeAfterChapterRev(force) {
+    if (state.practicing) return;
+    if (!force) {
+      const active = document.activeElement;
+      if (active && active.matches && active.matches("[data-home-search]")) return;
+    }
+    renderQuestion();
+  }
+
+  async function loadChapterRevPages(options = {}) {
+    const cr = state.chapterRev;
+    const user = state.auth.user;
+    if (!user || cr.loading) return false;
+    const userId = user.id;
+    cr.loading = true;
+    try {
+      const res = await fetch("/api/revision-sheet?meta=1", {
+        headers: { Accept: "application/json" },
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      const data = await readJsonSafe(res);
+      if (!state.auth.user || state.auth.user.id !== userId) return false;
+      if (!res.ok || !data || !data.ok) {
+        cr.error = (data && data.message) || "";
+        if (options.announce) showToast(cr.error || "Could not load revision sheets.", 3600);
+        return false;
+      }
+      const before = JSON.stringify(cr.pages);
+      const pages = Object.create(null);
+      for (const item of Array.isArray(data.sheets) ? data.sheets : []) {
+        if (!item || typeof item.chapterKey !== "string" || !Array.isArray(item.pages)) continue;
+        pages[item.chapterKey] = item.pages
+          .filter((page) => page && typeof page.pageId === "string" && page.pageId)
+          .map((page) => ({
+            pageId: page.pageId,
+            byteSize: Number(page.byteSize || 0),
+            updatedAt: String(page.updatedAt || ""),
+            position: Number(page.position || 0),
+          }));
+      }
+      cr.pages = pages;
+      cr.loaded = true;
+      cr.error = "";
+      const changed = before !== JSON.stringify(pages);
+      if (changed && options.rerender !== false) renderHomeAfterChapterRev(false);
+      return changed;
+    } catch (error) {
+      return false;
+    } finally {
+      cr.loading = false;
+    }
+  }
+
+  async function loadChapterRevToken(chapterKey) {
+    const qr = state.chapterRev.qr;
+    if (qr.chapterKey !== chapterKey) return;
+    const seq = ++qr.seq;
+    qr.status = "loading";
+    qr.error = "";
+    renderHomeAfterChapterRev(true);
+    try {
+      const res = await fetch("/api/note-upload-token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ kind: "revision", chapterKey }),
+      });
+      const data = await readJsonSafe(res);
+      if (seq !== qr.seq || qr.chapterKey !== chapterKey) return;
+      if (!res.ok || !data || !data.ok || typeof data.url !== "string") {
+        qr.status = "error";
+        qr.error = (data && data.message) || "QR code is not available right now.";
+        renderHomeAfterChapterRev(true);
+        return;
+      }
+      qr.token = typeof data.token === "string" ? data.token : "";
+      qr.url = data.url;
+      qr.expiresAt = Date.parse(data.expiresAt || "") || 0;
+      qr.status = "ready";
+      qr.error = "";
+      renderHomeAfterChapterRev(true);
+      startChapterRevTimer();
+    } catch (error) {
+      if (seq !== qr.seq || qr.chapterKey !== chapterKey) return;
+      qr.status = "error";
+      qr.error = "Could not create the QR code. Check your internet connection.";
+      renderHomeAfterChapterRev(true);
+    }
+  }
+
+  function startChapterRevTimer() {
+    stopChapterRevTimer();
+    const qr = state.chapterRev.qr;
+    qr.timer = window.setInterval(async () => {
+      if (document.hidden || !qr.chapterKey) return;
+      const chapterKey = qr.chapterKey;
+      if (qr.expiresAt && qr.expiresAt <= Date.now()) {
+        loadChapterRevToken(chapterKey);
+        return;
+      }
+      if (!state.chapterRev.loaded) {
+        await loadChapterRevPages({ rerender: true });
+        return;
+      }
+      const before = chapterRevPages(chapterKey).length;
+      const changed = await loadChapterRevPages({ rerender: false });
+      if (qr.chapterKey !== chapterKey) return;
+      if (changed) {
+        const after = chapterRevPages(chapterKey).length;
+        if (after > before) {
+          const chapter = findChapterByKey(chapterKey);
+          showToast(`Revision sheet page added${chapter ? ` for ${chapter.name}` : ""}.`, 3600);
+        }
+        renderHomeAfterChapterRev(true);
+      }
+    }, 4500);
+  }
+
+  function toggleChapterRevQr(chapterKey) {
+    const cr = state.chapterRev;
+    const qr = cr.qr;
+    if (!state.auth.user) {
+      showToast("Sign in with Google to add revision sheets from your phone.");
+      return;
+    }
+    if (qr.chapterKey === chapterKey) {
+      closeChapterRevQr();
+      renderHomeAfterChapterRev(true);
+      return;
+    }
+    stopChapterRevTimer();
+    qr.seq += 1;
+    qr.chapterKey = chapterKey;
+    qr.token = "";
+    qr.url = "";
+    qr.expiresAt = 0;
+    qr.status = "loading";
+    qr.error = "";
+    renderHomeAfterChapterRev(true);
+    loadChapterRevToken(chapterKey);
+  }
+
+  async function deleteChapterRevPage(chapterKey, pageId) {
+    const user = state.auth.user;
+    if (!user || !chapterKey || !pageId) return;
+    const chapter = findChapterByKey(chapterKey);
+    const name = chapter ? chapter.name : "this chapter";
+    if (!window.confirm(`Delete this revision sheet page from ${name}?`)) return;
+    try {
+      const res = await fetch(`/api/revision-sheet?chapterKey=${encodeURIComponent(chapterKey)}&pageId=${encodeURIComponent(pageId)}`, {
+        method: "DELETE",
+        headers: { Accept: "application/json" },
+        credentials: "same-origin",
+      });
+      const data = await readJsonSafe(res);
+      if (!res.ok || !data || !data.ok) {
+        showToast((data && data.message) || "Could not delete the revision sheet page. Try again.", 3600);
+        return;
+      }
+      const list = chapterRevPages(chapterKey).filter((page) => page.pageId !== pageId);
+      if (list.length) state.chapterRev.pages[chapterKey] = list;
+      else delete state.chapterRev.pages[chapterKey];
+      renderHomeAfterChapterRev(true);
+      showToast("Revision sheet page deleted.", 3000);
+    } catch (error) {
+      showToast("Could not delete the revision sheet page. Check your internet connection.", 3600);
+    }
+  }
+
+  function syncChapterRevisionSheets() {
+    const cr = state.chapterRev;
+    const user = state.auth.user;
+    const userId = user ? user.id : "";
+    if (state.practicing && cr.qr.chapterKey) closeChapterRevQr();
+    if (cr.userId !== userId) resetChapterRev(userId);
+    if (!user) return;
+    if (!cr.loaded && !cr.loading) loadChapterRevPages({ rerender: true });
+  }
+
+  function renderChapterRevision(chapter) {
+    const qr = state.chapterRev.qr;
+    if (!state.auth.user) {
+      return `<div class="chap-rev chap-rev--guest" aria-label="${esc(chapter.name)} revision sheet">
+        <div class="chap-rev-head">
+          <div class="chap-rev-head-main">
+            <span class="chap-rev-title">Revision Sheet</span>
+            <span class="chap-rev-meta">Sign in with Google to add and view handwritten revision sheets.</span>
+          </div>
+        </div>
+      </div>`;
+    }
+    const pages = chapterRevPages(chapter.key);
+    const qrOpen = qr.chapterKey === chapter.key;
+    const pageHtml = pages.length
+      ? `<div class="chap-rev-pages">${pages.map((page, index) => {
+        const src = `/api/revision-sheet?chapterKey=${encodeURIComponent(chapter.key)}&pageId=${encodeURIComponent(page.pageId)}&v=${encodeURIComponent(page.updatedAt)}`;
+        return `<figure class="chap-rev-page">
+          <button type="button" class="chap-rev-open" data-open-rev-sheet="${esc(src)}" title="Open page ${index + 1} full size" aria-label="Open ${esc(chapter.name)} revision sheet page ${index + 1} full size">
+            <img src="${esc(src)}" alt="${esc(chapter.name)} revision sheet page ${index + 1}" loading="lazy">
+          </button>
+          <figcaption><span>Page ${index + 1}</span><button type="button" class="chap-rev-delete" data-delete-rev-sheet data-chapter-key="${esc(chapter.key)}" data-page-id="${esc(page.pageId)}">Delete</button></figcaption>
+        </figure>`;
+      }).join("")}</div>`
+      : '<p class="chap-rev-empty">No revision sheet yet. Scan the QR code with your phone camera and take a photo of your handwritten 1–2 page sheet.</p>';
+    const meta = pages.length
+      ? `${pages.length} ${pages.length === 1 ? "page" : "pages"} saved · Click a page to revise`
+      : "Handwritten 1–2 page sheet";
+    let qrHtml = "";
+    if (qrOpen) {
+      if (qr.status === "ready" && qr.url) {
+        const svg = makeQrSvg(qr.url);
+        qrHtml = svg
+          ? `<div class="chap-rev-qr-row">
+              <div class="note-qr">${svg}</div>
+              <div class="note-qr-text"><strong>Scan to add a page</strong><span>Scan with your phone camera, then take a photo of your handwritten revision sheet page. It saves to this chapter.</span></div>
+            </div>`
+          : '<p class="chap-rev-empty">QR code could not be drawn in this browser.</p>';
+      } else if (qr.status === "error") {
+        qrHtml = `<p class="chap-rev-empty chap-rev-error">${esc(qr.error || "QR code is not available right now.")}</p>`;
+      } else {
+        qrHtml = '<p class="chap-rev-empty">Preparing QR code…</p>';
+      }
+    }
+    const qrLabel = qrOpen ? "Hide QR" : pages.length ? "Add page via QR" : "Add via phone QR";
+    return `<div class="chap-rev${qrOpen ? " is-open" : ""}" aria-label="${esc(chapter.name)} revision sheet">
+      <div class="chap-rev-head">
+        <div class="chap-rev-head-main">
+          <span class="chap-rev-title">Revision Sheet</span>
+          <span class="chap-rev-meta">${esc(meta)}</span>
+        </div>
+        <button type="button" class="chap-rev-qr-btn" data-chap-rev-qr="${esc(chapter.key)}" aria-expanded="${qrOpen}">${qrLabel}</button>
+      </div>
+      ${pageHtml}
+      ${qrHtml}
+    </div>`;
+  }
+
   function prefersReducedMotion() {
     return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   }
@@ -3500,6 +3792,7 @@
   // ── Rendering: question arena ──────────────────────────────────────────
 
   function renderHomeChapterSection(chapter) {
+    const revHtml = renderChapterRevision(chapter);
     let chapterQuestions = 0;
     let chapterAnswered = 0;
     let chapterRight = 0;
@@ -3550,6 +3843,7 @@
         <span class="home-chapter-stat home-chapter-stat--hard"><strong>${chapterHard}</strong> hard</span>
         <span class="home-chapter-stat"><strong>${chapterAccuracy}%</strong> accuracy</span>
       </div>
+      ${revHtml}
       <div class="home-sheet-grid">${sheetHtml}</div>
     </section>`;
   }
@@ -4480,6 +4774,7 @@
     renderMobileBar();
     renderTopProgress();
     renderQuestion();
+    syncChapterRevisionSheets();
     syncNotePhoto();
     updateFullscreenUI();
     renderRight();
@@ -4690,6 +4985,13 @@
       return;
     }
 
+    const chapRevQr = target.closest("[data-chap-rev-qr]");
+    if (chapRevQr && els.arenaInner.contains(chapRevQr)) {
+      if (event.detail > 0) chapRevQr.blur();
+      toggleChapterRevQr(chapRevQr.getAttribute("data-chap-rev-qr"));
+      return;
+    }
+
     const homeSheet = target.closest("[data-home-sheet]");
     if (homeSheet && els.arenaInner.contains(homeSheet)) {
       if (event.detail > 0) homeSheet.blur();
@@ -4835,6 +5137,11 @@
   function onVisibilityChange() {
     if (!document.hidden) {
       if (state.notePhoto.status === "ready") refreshNotePhotoMeta();
+      if (!state.practicing && state.auth.user) {
+        if (state.chapterRev.loaded) loadChapterRevPages({ rerender: true });
+        const qr = state.chapterRev.qr;
+        if (qr.chapterKey && qr.expiresAt && qr.expiresAt <= Date.now()) loadChapterRevToken(qr.chapterKey);
+      }
       return;
     }
     if (document.hidden) {
@@ -4922,6 +5229,17 @@
 
     els.arenaInner.addEventListener("click", (event) => {
       const target = eventElement(event);
+      const revDeleteBtn = target ? target.closest("[data-delete-rev-sheet]") : null;
+      if (revDeleteBtn && els.arenaInner.contains(revDeleteBtn)) {
+        deleteChapterRevPage(revDeleteBtn.getAttribute("data-chapter-key"), revDeleteBtn.getAttribute("data-page-id"));
+        return;
+      }
+      const revOpenBtn = target ? target.closest("[data-open-rev-sheet]") : null;
+      if (revOpenBtn && els.arenaInner.contains(revOpenBtn)) {
+        const img = revOpenBtn.querySelector("img");
+        openNotePhotoViewer(revOpenBtn.getAttribute("data-open-rev-sheet"), img ? img.alt : "Revision sheet page");
+        return;
+      }
       const deleteBtn = target ? target.closest("[data-delete-photo]") : null;
       if (deleteBtn && els.arenaInner.contains(deleteBtn)) {
         deleteNotePhoto(state.practicing ? getActiveQuestion() : null);
