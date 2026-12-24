@@ -22,6 +22,7 @@ No build step, no framework, no paid services, no credit card.
 - Dark matte theme by default, with a crisp light theme toggle.
 - Google sign-in with progress saved to D1 per account, JSON sheet import shared across devices, JSON progress export, and batched cloud sync.
 - Handwritten solution photos: each question's note box shows a small QR code. Scan it on a phone, open the camera, take a photo, and it is compressed on the phone and saved to D1 for that question and Google account. A new photo replaces the old one.
+- Daily **Calculation Drill** for SSC CGL: a 15- or 20-minute timed mixed drill on tables 11–25, squares 11–30, cubes 5–20, Pythagorean triplets, percentage ↔ fraction values and important underroot values. Today's minutes, accuracy and day streak are stored in this browser.
 - Keyboard shortcuts for answering, moving, tagging, solutions and language.
 
 ## Run locally
@@ -221,6 +222,17 @@ Every chapter block on the home page has a **Revision Sheet** area. It holds 1�
 4. The page appears in the chapter block. Click it to open full size. Use **Delete** to remove a page, or scan again to add a second page. A chapter holds up to 8 pages.
 
 Pages are stored in D1 (`revision_sheets`, one row per page and chapter key) and served only to the signed-in owner through `/api/revision-sheet`. Run `npm run db:remote` once after updating to create the new table.
+
+### Daily calculation practice (SSC CGL)
+
+Every signed-in or guest visitor gets a **Daily Calculation Drill** card on the Practice Home, above the Daily Revision plan.
+
+1. Pick **15 min** or **20 min** and tap **Start drill**.
+2. Answer the mixed questions with a click, a tap, or keys `1`–`4` / `A`–`D`. Each question is marked right or wrong at once, then the next one loads.
+3. The timer runs from the clock, so switching tabs does not pause it. Tap **End drill** to finish early and see a summary with accuracy, best streak and a topic-wise breakdown.
+4. The card tracks today's minutes against the 15-minute goal, today's questions and accuracy, and consecutive days that reached the goal. Data is stored only in this browser under `ssc-calc-v1`.
+
+Questions cover six topics in rotation: tables 11–25, squares 11–30, cubes 5–20, right-triangle triplets (for example 8, 15, 17), percentage ↔ fraction values (for example 1/8 = 12.5%) and underroot values (√2, √3, √5, √7).
 
 ### Adding chapterwise sheets
 
