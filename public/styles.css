@@ -4409,7 +4409,7 @@ kbd {
   margin-top: 16px;
   color: rgba(15, 23, 42, 0.32);
   font-family: "Poppins", var(--font-body);
-  font-size: clamp(40px, 9vw, 122px);
+  font-size: clamp(44px, 10.2vw, 144px);
   font-weight: 600;
   line-height: 1;
   letter-spacing: -0.04em;
