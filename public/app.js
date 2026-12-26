@@ -4601,6 +4601,10 @@
           <div class="home-hero-top">
             <div class="home-hero-copy">
               <div class="home-greeting">
+                <button type="button" class="icon-btn panel-toggle home-panel-toggle" data-home-toggle aria-label="Collapse sheet library" aria-controls="leftSidebar" aria-expanded="true" title="Collapse sheet library">
+                  <svg class="panel-icon-collapse" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M16 9l-3 3 3 3"/></svg>
+                  <svg class="panel-icon-expand" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M14 9l3 3-3 3"/></svg>
+                </button>
                 <span class="home-greeting-text">${esc(homeGreeting())}</span>
                 <span class="home-greeting-wave" aria-hidden="true">👋</span>
               </div>
@@ -4858,11 +4862,13 @@
   function applyInertness() {
     const collapsed = !mobileQuery.matches && state.leftCollapsed;
     els.app.classList.toggle("is-left-collapsed", collapsed);
-    els.toggleLeftBtn.classList.toggle("is-collapsed", collapsed);
     const toggleLabel = collapsed ? "Show sheet library" : "Collapse sheet library";
-    els.toggleLeftBtn.setAttribute("aria-label", toggleLabel);
-    els.toggleLeftBtn.title = toggleLabel;
-    els.toggleLeftBtn.setAttribute("aria-expanded", String(!collapsed));
+    for (const toggle of document.querySelectorAll(".panel-toggle")) {
+      toggle.classList.toggle("is-collapsed", collapsed);
+      toggle.setAttribute("aria-label", toggleLabel);
+      toggle.title = toggleLabel;
+      toggle.setAttribute("aria-expanded", String(!collapsed));
+    }
 
     if (mobileQuery.matches) {
       els.leftSidebar.inert = state.drawer !== "left";
@@ -5018,6 +5024,13 @@
   function onArenaClick(event) {
     const target = eventElement(event);
     if (!target) return;
+
+    const homeToggle = target.closest("[data-home-toggle]");
+    if (homeToggle && els.arenaInner.contains(homeToggle)) {
+      if (event.detail > 0) homeToggle.blur();
+      toggleLeftSidebar();
+      return;
+    }
 
     const footerLink = target.closest("[data-footer-link]");
     if (footerLink && els.arenaInner.contains(footerLink)) {

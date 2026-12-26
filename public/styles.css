@@ -1064,6 +1064,23 @@ kbd {
   display: none;
 }
 
+.app.is-home .breadcrumb-row {
+  display: none;
+}
+
+.home-panel-toggle {
+  margin-left: 0;
+  color: var(--text-2);
+}
+
+.home-panel-toggle:hover {
+  color: var(--text);
+}
+
+.home-greeting .home-panel-toggle {
+  margin-right: 2px;
+}
+
 .panel-toggle .panel-icon-expand {
   display: none;
 }
