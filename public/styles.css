@@ -4406,12 +4406,12 @@ kbd {
 .site-footer-brand {
   position: relative;
   z-index: 1;
-  margin-top: 18px;
-  color: rgba(15, 23, 42, 0.34);
+  margin-top: 16px;
+  color: rgba(15, 23, 42, 0.32);
   font-family: "Poppins", var(--font-body);
   font-size: clamp(40px, 9vw, 122px);
   font-weight: 600;
-  line-height: 0.92;
+  line-height: 1;
   letter-spacing: -0.04em;
   text-align: center;
   white-space: nowrap;
@@ -4425,7 +4425,7 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-top: 10px;
+  margin-top: 26px;
   font-size: 13px;
   font-weight: 500;
   line-height: 1.4;
@@ -4533,6 +4533,10 @@ kbd {
 
   .site-footer-brand {
     margin-top: 14px;
+  }
+
+  .site-footer-bottom {
+    margin-top: 18px;
   }
 }
 
