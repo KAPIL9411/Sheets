@@ -4494,6 +4494,54 @@
     return name ? `${part}, ${name}` : part;
   }
 
+  function renderSiteFooter() {
+    const year = new Date().getFullYear();
+    return `<footer class="site-footer" aria-label="Site footer">
+      <div class="site-footer-links">
+        <button type="button" class="site-footer-link" data-footer-link="sheets">Practice sheets</button>
+        <button type="button" class="site-footer-link" data-footer-link="revision">Daily Revision</button>
+        <button type="button" class="site-footer-link" data-footer-link="pyq">PYQ <svg class="site-footer-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></button>
+      </div>
+      <div class="site-footer-brand" aria-hidden="true">sheetspractice</div>
+      <div class="site-footer-sticker site-footer-sticker--left" aria-hidden="true">
+        <svg class="site-footer-clock" viewBox="0 0 24 24">
+          <circle cx="12" cy="13" r="7" fill="#fff" stroke="#e11d2b" stroke-width="2"/>
+          <path d="M12 13V9M12 13l2.6 1.8" fill="none" stroke="#1D4ED8" stroke-width="2" stroke-linecap="round"/>
+          <path d="M5.5 4.5 3.5 2.8M18.5 4.5l2-1.7" fill="none" stroke="#e11d2b" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <span class="site-footer-sticker-text">PRACTICE<br><strong>24/7</strong></span>
+      </div>
+      <div class="site-footer-sticker site-footer-sticker--right" aria-hidden="true">
+        <img src="/icons/sheetspractice-logo.png?v=5" alt="">
+      </div>
+      <div class="site-footer-bottom">
+        <span class="site-footer-copy">© ${year} SheetsPractice</span>
+        <button type="button" class="site-footer-top" data-footer-link="top">Back to top <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+      </div>
+    </footer>`;
+  }
+
+  function scrollHomeTo(selector) {
+    const node = els.arenaInner.querySelector(selector);
+    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const behavior = reduce ? "auto" : "smooth";
+    if (node) node.scrollIntoView({ behavior, block: "start" });
+    else els.arenaScroll.scrollTo({ top: 0, behavior });
+  }
+
+  function handleFooterLink(kind) {
+    if (kind === "top") {
+      scrollHomeTo(".home-hero");
+      return;
+    }
+    if (kind === "pyq" || kind === "sheets") {
+      if (state.sheetView !== kind) setSheetView(kind);
+      scrollHomeTo(".home-view-bar");
+      return;
+    }
+    scrollHomeTo(".rev-card");
+  }
+
   function renderHome() {
     if (state.sheets.length === 0) {
       els.arenaInner.innerHTML = `
@@ -4504,6 +4552,7 @@
             <p class="empty-text">Import a Sheet JSON file from the sidebar to start practising. Add "sheetType": "pyq" to put a sheet in the PYQ section.</p>
           </div>
           ${renderRevisionCard()}
+          ${renderSiteFooter()}
         </div>`;
       return;
     }
@@ -4575,6 +4624,7 @@
         ${renderHomeAuth()}
         <div class="home-view-bar">${renderViewToggle("home", viewCounts)}</div>
         ${bodyHtml}
+        ${renderSiteFooter()}
       </div>`;
   }
 
@@ -4968,6 +5018,13 @@
   function onArenaClick(event) {
     const target = eventElement(event);
     if (!target) return;
+
+    const footerLink = target.closest("[data-footer-link]");
+    if (footerLink && els.arenaInner.contains(footerLink)) {
+      if (event.detail > 0) footerLink.blur();
+      handleFooterLink(footerLink.getAttribute("data-footer-link"));
+      return;
+    }
 
     const viewToggle = target.closest("[data-view-toggle]");
     if (viewToggle && els.arenaInner.contains(viewToggle)) {
