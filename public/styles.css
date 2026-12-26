@@ -4432,7 +4432,37 @@ kbd {
 }
 
 .site-footer-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   opacity: 0.94;
+}
+
+.site-footer-copy strong {
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.site-footer-heart {
+  display: inline-block;
+  font-size: 14px;
+  line-height: 1;
+  transform-origin: center;
+  animation: footer-heart-beat 1.8s ease-in-out infinite;
+}
+
+@keyframes footer-heart-beat {
+  0%, 100% { transform: scale(1); }
+  14% { transform: scale(1.22); }
+  28% { transform: scale(1); }
+  42% { transform: scale(1.16); }
+  56% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-footer-heart {
+    animation: none;
+  }
 }
 
 .site-footer-top {

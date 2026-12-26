@@ -4495,7 +4495,6 @@
   }
 
   function renderSiteFooter() {
-    const year = new Date().getFullYear();
     return `<footer class="site-footer" aria-label="Site footer">
       <div class="site-footer-links">
         <button type="button" class="site-footer-link" data-footer-link="sheets">Practice sheets</button>
@@ -4515,7 +4514,7 @@
         <img src="/icons/sheetspractice-logo.png?v=5" alt="">
       </div>
       <div class="site-footer-bottom">
-        <span class="site-footer-copy">© ${year} SheetsPractice</span>
+        <span class="site-footer-copy">Developed with <span class="site-footer-heart" aria-hidden="true">❤️</span> by <strong>Kapil</strong></span>
         <button type="button" class="site-footer-top" data-footer-link="top">Back to top <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
       </div>
     </footer>`;
