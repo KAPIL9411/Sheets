@@ -1750,7 +1750,7 @@ kbd {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
-  overflow: hidden;
+  overflow: visible;
 }
 
 .home-hero::before {
@@ -1758,6 +1758,7 @@ kbd {
   position: absolute;
   inset: 0 auto 0 0;
   width: 3px;
+  border-radius: var(--radius) 0 0 var(--radius);
   background: var(--accent);
 }
 
@@ -1876,6 +1877,106 @@ kbd {
 .home-search-input:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.home-suggest {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  display: none;
+  width: 360px;
+  max-width: min(360px, calc(100vw - 32px));
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface-raised);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35);
+}
+
+.home-search.is-open .home-suggest {
+  display: block;
+}
+
+.home-suggest-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-suggest-item:hover,
+.home-suggest-item.is-active {
+  background: var(--surface-hover);
+}
+
+.home-suggest-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--text-3);
+}
+
+.home-suggest-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.home-suggest-name {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-suggest-meta {
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 11.5px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-suggest-arrow {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--text-3);
+}
+
+.home-suggest-item:hover .home-suggest-arrow,
+.home-suggest-item.is-active .home-suggest-arrow {
+  color: var(--accent-text);
+}
+
+.home-suggest-empty {
+  padding: 10px 12px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.4;
 }
 
 .home-text {
@@ -2665,6 +2766,13 @@ kbd {
 @media (max-width: 760px) {
   .home-search {
     flex-basis: 100%;
+  }
+
+  .home-suggest {
+    right: auto;
+    left: 0;
+    width: 100%;
+    max-width: none;
   }
 
   .home-summary {

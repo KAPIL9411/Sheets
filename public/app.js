@@ -200,6 +200,8 @@
     timedPractice: false,
     sheetView: "sheets",
     homeSearch: "",
+    homeSearchFocused: false,
+    homeSuggestIndex: -1,
     fontScaleIndex: DEFAULT_FONT_INDEX,
     revision: { active: false, dateKey: "", queue: [], index: 0 },
     revisionHistory: Object.create(null),
@@ -4481,6 +4483,90 @@
     });
   }
 
+  function homeChapterMatches(chapterName, query) {
+    const q = String(query || "").trim().toLowerCase();
+    if (!q) return false;
+    const haystack = String(chapterName || "").toLowerCase();
+    if (haystack.includes(q)) return true;
+    const qCompact = q.replace(/[^a-z0-9]/g, "");
+    const chapterInitials = homeSearchInitials(chapterName);
+    if (qCompact && chapterInitials.includes(qCompact)) return true;
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const words = haystack.split(/[^a-z0-9]+/).filter(Boolean);
+    return tokens.every((token) => {
+      const tokenCompact = token.replace(/[^a-z0-9]/g, "");
+      return words.some((word) => word === token || word.startsWith(token) || word.includes(token)) ||
+        (tokenCompact && chapterInitials.includes(tokenCompact));
+    });
+  }
+
+  function homeChapterSuggestions(query) {
+    const q = String(query || "").trim().toLowerCase();
+    if (!q) return [];
+    const seen = new Map();
+    const out = [];
+    for (const sheet of state.sheets) {
+      const chapterName = sheet.chapterName || "";
+      const subject = sheet.subject || "";
+      if (!homeChapterMatches(chapterName, q)) continue;
+      const key = chapterKeyFor(subject, sheet.chapterId);
+      let item = seen.get(key);
+      if (!item) {
+        item = { subject, chapterName, sheets: 0, questions: 0, pyq: 0, regular: 0, order: out.length };
+        seen.set(key, item);
+        out.push(item);
+      }
+      item.sheets += 1;
+      item.questions += sheet.questions.length;
+      if (isPyqSheet(sheet)) item.pyq += 1;
+      else item.regular += 1;
+    }
+    for (const item of out) {
+      item.sheetView = state.sheetView === "pyq" && item.pyq > 0 ? "pyq" : item.regular > 0 ? "sheets" : "pyq";
+    }
+    const qCompact = q.replace(/[^a-z0-9]/g, "");
+    const rank = (item) => {
+      const name = item.chapterName.toLowerCase();
+      const initials = homeSearchInitials(item.chapterName);
+      if (name === q) return 0;
+      if (name.startsWith(q)) return 1;
+      if (qCompact && initials.startsWith(qCompact)) return 2;
+      if (name.split(/[^a-z0-9]+/).some((word) => word.startsWith(q))) return 3;
+      if (qCompact && initials.includes(qCompact)) return 4;
+      return 5;
+    };
+    return out.sort((a, b) => rank(a) - rank(b) || a.order - b.order).slice(0, 8);
+  }
+
+  function updateHomeSuggestActive() {
+    const list = els.arenaInner.querySelector(".home-suggest");
+    if (!list) return;
+    for (const item of list.querySelectorAll("[data-home-suggest-index]")) {
+      const index = Number(item.getAttribute("data-home-suggest-index"));
+      const active = index === state.homeSuggestIndex;
+      item.classList.toggle("is-active", active);
+      item.setAttribute("aria-selected", String(active));
+      if (active) item.scrollIntoView({ block: "nearest" });
+    }
+  }
+
+  function selectHomeSuggestion(chapterName, view) {
+    if (!chapterName) return;
+    state.homeSearch = chapterName;
+    state.homeSearchFocused = false;
+    state.homeSuggestIndex = -1;
+    if ((view === "pyq" || view === "sheets") && state.sheetView !== view) state.sheetView = view;
+    saveSettings();
+    renderAll();
+    const target = Array.from(els.arenaInner.querySelectorAll(".home-chapter")).find((section) => {
+      const nameNode = section.querySelector(".home-chapter-name");
+      return nameNode && nameNode.textContent.trim() === chapterName;
+    });
+    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (target) target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    announce(`Showing ${chapterName}.`);
+  }
+
   function homeGreeting() {
     const hour = new Date().getHours();
     let part = "Good Evening";
@@ -4594,6 +4680,23 @@
         </section>`
       : sheetsHtml;
 
+    const suggestions = homeChapterSuggestions(homeQuery);
+    const suggestionsHtml = !homeQuery
+      ? ""
+      : suggestions.length
+        ? suggestions.map((item, index) => {
+            const active = index === state.homeSuggestIndex;
+            return `<button type="button" class="home-suggest-item${active ? " is-active" : ""}" role="option" aria-selected="${active}" data-home-suggest="${esc(item.chapterName)}" data-home-suggest-view="${item.sheetView}" data-home-suggest-index="${index}">
+              <svg class="home-suggest-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h9a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4Z"/><path d="M5 17a3 3 0 0 1 3-3h9"/></svg>
+              <span class="home-suggest-copy">
+                <span class="home-suggest-name">${esc(item.chapterName)}</span>
+                <span class="home-suggest-meta">${esc(item.subject)} · ${item.sheets} ${item.sheets === 1 ? "sheet" : "sheets"} · ${item.questions} ${item.questions === 1 ? "question" : "questions"}</span>
+              </span>
+              <svg class="home-suggest-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </button>`;
+          }).join("")
+        : `<div class="home-suggest-empty">No chapters found for “${esc(state.homeSearch.trim())}”</div>`;
+
     els.arenaInner.innerHTML = `
       <div class="home">
         <header class="home-hero">
@@ -4610,9 +4713,12 @@
               <h1 class="home-title">What do you want to practice today?</h1>
               <p class="home-text">Pick a chapter and a sheet to begin. Your progress is saved automatically.</p>
             </div>
-            <div class="home-search">
+            <div class="home-search${state.homeSearchFocused && homeQuery ? " is-open" : ""}">
               <svg class="home-search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-              <input type="search" class="home-search-input" data-home-search placeholder="Search chapters…" value="${esc(state.homeSearch)}" aria-label="Search chapters" autocomplete="off">
+              <input type="search" class="home-search-input" data-home-search placeholder="Search chapters…" value="${esc(state.homeSearch)}" aria-label="Search chapters" autocomplete="off" aria-autocomplete="list" aria-controls="homeSuggestList" aria-expanded="${state.homeSearchFocused && Boolean(homeQuery)}">
+              <div class="home-suggest" id="homeSuggestList" role="listbox" aria-label="Chapter suggestions">
+                ${suggestionsHtml}
+              </div>
             </div>
           </div>
           <div class="home-summary" aria-label="Library summary">
@@ -5031,6 +5137,12 @@
       return;
     }
 
+    const homeSuggest = target.closest("[data-home-suggest]");
+    if (homeSuggest && els.arenaInner.contains(homeSuggest)) {
+      selectHomeSuggestion(homeSuggest.getAttribute("data-home-suggest"), homeSuggest.getAttribute("data-home-suggest-view"));
+      return;
+    }
+
     const footerLink = target.closest("[data-footer-link]");
     if (footerLink && els.arenaInner.contains(footerLink)) {
       if (event.detail > 0) footerLink.blur();
@@ -5298,12 +5410,66 @@
       if (target && target.matches && target.matches("[data-home-search]") && els.arenaInner.contains(target)) {
         const cursor = target.selectionStart;
         state.homeSearch = target.value;
+        state.homeSearchFocused = true;
+        state.homeSuggestIndex = -1;
         renderHome();
         const input = els.arenaInner.querySelector("[data-home-search]");
         if (input) {
           input.focus();
           const pos = cursor == null ? input.value.length : Math.min(cursor, input.value.length);
           input.setSelectionRange(pos, pos);
+        }
+      }
+    });
+    els.arenaInner.addEventListener("focusin", (event) => {
+      const target = event.target;
+      if (!target || !target.matches || !target.matches("[data-home-search]") || !els.arenaInner.contains(target)) return;
+      state.homeSearchFocused = true;
+      const wrapper = target.closest(".home-search");
+      if (wrapper && state.homeSearch.trim()) wrapper.classList.add("is-open");
+    });
+    els.arenaInner.addEventListener("focusout", (event) => {
+      const target = event.target;
+      if (!target || !target.matches || !target.matches("[data-home-search]") || !els.arenaInner.contains(target)) return;
+      const wrapper = target.closest(".home-search");
+      if (event.relatedTarget && wrapper && wrapper.contains(event.relatedTarget)) return;
+      if (!target.isConnected) return;
+      state.homeSearchFocused = false;
+      state.homeSuggestIndex = -1;
+      if (wrapper) wrapper.classList.remove("is-open");
+    });
+    els.arenaInner.addEventListener("keydown", (event) => {
+      const target = event.target;
+      if (!target || !target.matches || !target.matches("[data-home-search]") || !els.arenaInner.contains(target)) return;
+      const suggestions = homeChapterSuggestions(state.homeSearch);
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        if (!suggestions.length) return;
+        event.preventDefault();
+        const dir = event.key === "ArrowDown" ? 1 : -1;
+        const count = suggestions.length;
+        if (state.homeSuggestIndex < 0) state.homeSuggestIndex = dir > 0 ? 0 : count - 1;
+        else state.homeSuggestIndex = (state.homeSuggestIndex + dir + count) % count;
+        state.homeSearchFocused = true;
+        const wrapper = target.closest(".home-search");
+        if (wrapper) wrapper.classList.add("is-open");
+        updateHomeSuggestActive();
+        return;
+      }
+      if (event.key === "Enter") {
+        if (!suggestions.length) return;
+        event.preventDefault();
+        const index = state.homeSuggestIndex >= 0 ? state.homeSuggestIndex : 0;
+        const pick = suggestions[Math.min(index, suggestions.length - 1)];
+        if (pick) selectHomeSuggestion(pick.chapterName, pick.sheetView);
+        return;
+      }
+      if (event.key === "Escape") {
+        state.homeSearchFocused = false;
+        state.homeSuggestIndex = -1;
+        const wrapper = target.closest(".home-search");
+        if (wrapper && wrapper.classList.contains("is-open")) {
+          event.preventDefault();
+          wrapper.classList.remove("is-open");
         }
       }
     });
