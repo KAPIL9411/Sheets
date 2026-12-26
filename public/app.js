@@ -17,7 +17,6 @@
     theme: "ssc-theme-v1",
     revisionHistory: "ssc-revision-history-v1",
     revisionPending: "ssc-revision-pending-v1",
-    calcLog: "ssc-calc-v1",
   };
 
   const STATUS_TABS = [
@@ -102,88 +101,6 @@
         { key: "coordinate", label: "Coordinate Geometry", short: "Coordinate", test: (text) => /coordinate|co ordinate/.test(text) },
       ],
     },
-  ];
-  const CALC_GOAL_SEC = 15 * 60;
-  const CALC_TOPICS = [
-    { key: "tables", label: "Tables 11–25" },
-    { key: "squares", label: "Squares 11–30" },
-    { key: "cubes", label: "Cubes 5–20" },
-    { key: "triplets", label: "Pythagorean triplets" },
-    { key: "percent", label: "Percentage ↔ Fraction" },
-    { key: "roots", label: "Underroot values" },
-  ];
-  const CALC_TRIPLETS = [
-    [3, 4, 5], [5, 12, 13], [6, 8, 10], [7, 24, 25], [8, 15, 17],
-    [9, 12, 15], [9, 40, 41], [10, 24, 26], [12, 16, 20], [12, 35, 37],
-    [15, 20, 25], [20, 21, 29], [11, 60, 61], [28, 45, 53], [33, 56, 65],
-    [16, 63, 65], [48, 55, 73], [13, 84, 85], [36, 77, 85], [39, 80, 89],
-    [65, 72, 97], [20, 99, 101],
-  ];
-  const CALC_PERCENT = [
-    { f: "1/2", pct: 50, pctText: "50%" },
-    { f: "1/3", pct: 33.33, pctText: "33.33%" },
-    { f: "1/4", pct: 25, pctText: "25%" },
-    { f: "1/5", pct: 20, pctText: "20%" },
-    { f: "1/6", pct: 16.67, pctText: "16.67%" },
-    { f: "1/7", pct: 14.28, pctText: "14.28%" },
-    { f: "1/8", pct: 12.5, pctText: "12.5%" },
-    { f: "1/9", pct: 11.11, pctText: "11.11%" },
-    { f: "1/10", pct: 10, pctText: "10%" },
-    { f: "1/11", pct: 9.09, pctText: "9.09%" },
-    { f: "1/12", pct: 8.33, pctText: "8.33%" },
-    { f: "1/13", pct: 7.69, pctText: "7.69%" },
-    { f: "1/14", pct: 7.14, pctText: "7.14%" },
-    { f: "1/15", pct: 6.67, pctText: "6.67%" },
-    { f: "1/16", pct: 6.25, pctText: "6.25%" },
-    { f: "1/17", pct: 5.88, pctText: "5.88%" },
-    { f: "1/18", pct: 5.55, pctText: "5.55%" },
-    { f: "1/19", pct: 5.26, pctText: "5.26%" },
-    { f: "1/20", pct: 5, pctText: "5%" },
-    { f: "1/25", pct: 4, pctText: "4%" },
-    { f: "1/40", pct: 2.5, pctText: "2.5%" },
-    { f: "1/50", pct: 2, pctText: "2%" },
-    { f: "1/60", pct: 1.67, pctText: "1.67%" },
-    { f: "2/3", pct: 66.67, pctText: "66.67%" },
-    { f: "3/4", pct: 75, pctText: "75%" },
-    { f: "2/5", pct: 40, pctText: "40%" },
-    { f: "3/5", pct: 60, pctText: "60%" },
-    { f: "4/5", pct: 80, pctText: "80%" },
-    { f: "5/6", pct: 83.33, pctText: "83.33%" },
-    { f: "3/8", pct: 37.5, pctText: "37.5%" },
-    { f: "5/8", pct: 62.5, pctText: "62.5%" },
-    { f: "7/8", pct: 87.5, pctText: "87.5%" },
-    { f: "5/12", pct: 41.67, pctText: "41.67%" },
-    { f: "7/12", pct: 58.33, pctText: "58.33%" },
-    { f: "7/16", pct: 43.75, pctText: "43.75%" },
-    { f: "9/16", pct: 56.25, pctText: "56.25%" },
-    { f: "3/20", pct: 15, pctText: "15%" },
-    { f: "7/20", pct: 35, pctText: "35%" },
-    { f: "9/20", pct: 45, pctText: "45%" },
-    { f: "11/20", pct: 55, pctText: "55%" },
-    { f: "13/20", pct: 65, pctText: "65%" },
-    { f: "17/20", pct: 85, pctText: "85%" },
-    { f: "19/20", pct: 95, pctText: "95%" },
-    { f: "3/25", pct: 12, pctText: "12%" },
-    { f: "7/25", pct: 28, pctText: "28%" },
-    { f: "9/25", pct: 36, pctText: "36%" },
-    { f: "11/25", pct: 44, pctText: "44%" },
-    { f: "12/25", pct: 48, pctText: "48%" },
-    { f: "13/25", pct: 52, pctText: "52%" },
-    { f: "14/25", pct: 56, pctText: "56%" },
-    { f: "16/25", pct: 64, pctText: "64%" },
-    { f: "17/25", pct: 68, pctText: "68%" },
-    { f: "18/25", pct: 72, pctText: "72%" },
-    { f: "19/25", pct: 76, pctText: "76%" },
-    { f: "21/25", pct: 84, pctText: "84%" },
-    { f: "22/25", pct: 88, pctText: "88%" },
-    { f: "23/25", pct: 92, pctText: "92%" },
-    { f: "24/25", pct: 96, pctText: "96%" },
-  ];
-  const CALC_ROOTS = [
-    { n: 2, value: 1.414 },
-    { n: 3, value: 1.732 },
-    { n: 5, value: 2.236 },
-    { n: 7, value: 2.646 },
   ];
   const VALID_STATUS = new Set(["unsolved", "right", "wrong"]);
   const AUTO_SYNC_DELAY = 12000;
@@ -340,28 +257,6 @@
       error: "",
       pages: Object.create(null),
       qr: { chapterKey: "", token: "", url: "", expiresAt: 0, status: "idle", error: "", seq: 0, timer: null },
-    },
-    calcLog: { days: Object.create(null), lastDuration: 15 },
-    calc: {
-      active: false,
-      finished: false,
-      timedOut: false,
-      durationMin: 15,
-      startedAt: 0,
-      endsAt: 0,
-      accountedSec: 0,
-      question: null,
-      picked: -1,
-      pickedCorrect: false,
-      attempts: 0,
-      correct: 0,
-      streak: 0,
-      bestStreak: 0,
-      totalResponseMs: 0,
-      categoryStats: Object.create(null),
-      bag: [],
-      qShownAt: 0,
-      nextTimer: null,
     },
   };
 
@@ -2009,7 +1904,6 @@
   function switchSheet(sheetId) {
     const sheet = getSheet(sheetId);
     if (!sheet) return;
-    if (state.calc.active) stopCalcSession();
     exitRevision();
     const changed = !state.practicing || sheetId !== state.activeSheetId;
     if (changed) queueCurrentTime();
@@ -2938,7 +2832,6 @@
   }
 
   function onTick() {
-    if (state.calc.active) tickCalc();
     if (!timerShouldRun()) return;
     const question = getActiveQuestion();
     if (!question) return;
@@ -3784,10 +3677,6 @@
 
   function renderBreadcrumb() {
     const sheet = getActiveSheet();
-    if (state.calc.active) {
-      els.breadcrumb.innerHTML = '<span class="breadcrumb-seg breadcrumb-seg--current">Calculation Practice</span>';
-      return;
-    }
     if (!state.practicing || !sheet) {
       els.breadcrumb.innerHTML = '<span class="breadcrumb-seg breadcrumb-seg--current">Practice Home</span>';
       return;
@@ -3824,16 +3713,6 @@
   }
 
   function renderTopProgress() {
-    if (state.calc.active) {
-      const calc = state.calc;
-      const total = Math.max(1, calc.durationMin * 60000);
-      const remaining = calc.finished ? 0 : Math.max(0, calc.endsAt - Date.now());
-      const value = calc.finished ? 100 : Math.max(0, Math.min(100, Math.round(((total - remaining) / total) * 100)));
-      els.topProgressFill.style.width = `${value}%`;
-      els.topProgress.setAttribute("aria-valuenow", String(value));
-      els.topProgress.setAttribute("aria-valuetext", calc.finished ? "Drill complete" : `Time left ${formatTime(Math.ceil(remaining / 1000))}`);
-      return;
-    }
     const sheet = getActiveSheet();
     const stats = sheet ? computeStats(sheet.questions) : null;
     const value = stats ? stats.completion : 0;
@@ -4611,7 +4490,6 @@
             <h1 class="empty-title">No sheets yet.</h1>
             <p class="empty-text">Import a Sheet JSON file from the sidebar to start practising. Add "sheetType": "pyq" to put a sheet in the PYQ section.</p>
           </div>
-          ${renderCalcCard()}
           ${renderRevisionCard()}
         </div>`;
       return;
@@ -4674,7 +4552,6 @@
             <span><strong>${questionCount - answeredCount}</strong> left</span>
           </div>
         </header>
-        ${renderCalcCard()}
         ${renderRevisionCard()}
         ${renderHomeAuth()}
         <div class="home-view-bar">${renderViewToggle("home", viewCounts)}</div>
@@ -4693,522 +4570,7 @@
     </div>`;
   }
 
-  // ── Daily calculation practice (SSC CGL) ───────────────────────────────
-
-  function calcRandomInt(min, max) {
-    return min + Math.floor(Math.random() * (max - min + 1));
-  }
-
-  function calcPick(list) {
-    return list[Math.floor(Math.random() * list.length)];
-  }
-
-  function loadCalcLog() {
-    const raw = readJSON(STORAGE.calcLog, {});
-    const safe = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-    const days = Object.create(null);
-    const cutoff = localDateKey(new Date(Date.now() - 60 * 24 * 60 * 60 * 1000));
-    const source = safe.days && typeof safe.days === "object" && !Array.isArray(safe.days) ? safe.days : {};
-    for (const [key, value] of Object.entries(source)) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || key < cutoff) continue;
-      if (!value || typeof value !== "object") continue;
-      const categories = Object.create(null);
-      if (value.categories && typeof value.categories === "object") {
-        for (const topic of CALC_TOPICS) {
-          const item = value.categories[topic.key];
-          if (!item || typeof item !== "object") continue;
-          categories[topic.key] = {
-            attempts: clampInt(item.attempts, 0, 100000, 0),
-            correct: clampInt(item.correct, 0, 100000, 0),
-          };
-        }
-      }
-      days[key] = {
-        seconds: clampInt(value.seconds, 0, 86400, 0),
-        attempts: clampInt(value.attempts, 0, 100000, 0),
-        correct: clampInt(value.correct, 0, 100000, 0),
-        categories,
-      };
-    }
-    return {
-      days,
-      lastDuration: safe.lastDuration === 20 ? 20 : 15,
-    };
-  }
-
-  function saveCalcLog() {
-    writeJSON(STORAGE.calcLog, state.calcLog);
-  }
-
-  function calcTodayRecord(create) {
-    const key = localDateKey(new Date());
-    let record = state.calcLog.days[key];
-    if (!record && create) {
-      record = { seconds: 0, attempts: 0, correct: 0, categories: Object.create(null) };
-      state.calcLog.days[key] = record;
-    }
-    return record;
-  }
-
-  function calcStreak() {
-    let streak = 0;
-    const day = new Date();
-    const isDone = (date) => {
-      const record = state.calcLog.days[localDateKey(date)];
-      return Boolean(record && record.seconds >= CALC_GOAL_SEC);
-    };
-    if (!isDone(day)) day.setDate(day.getDate() - 1);
-    while (isDone(day) && streak < 400) {
-      streak += 1;
-      day.setDate(day.getDate() - 1);
-    }
-    return streak;
-  }
-
-  function calcTopicLabel(key) {
-    const topic = CALC_TOPICS.find((item) => item.key === key);
-    return topic ? topic.label : key;
-  }
-
-  function calcNumericOptions(answer, candidates, exclude) {
-    const blocked = exclude || new Set();
-    const values = new Set([answer]);
-    for (const value of shuffleInPlace(candidates.slice())) {
-      if (values.size >= 4) break;
-      if (Number.isFinite(value) && value > 0 && !values.has(value) && !blocked.has(value)) values.add(value);
-    }
-    let step = 1;
-    while (values.size < 4) {
-      for (const value of [answer + step, answer - step]) {
-        if (values.size >= 4) break;
-        if (value > 0 && !values.has(value) && !blocked.has(value)) values.add(value);
-      }
-      step += 1;
-    }
-    const sorted = Array.from(values).sort((a, b) => a - b);
-    return { options: sorted.map(String), answer: sorted.indexOf(answer) };
-  }
-
-  function calcStringOptions(correct, optionIsPercent) {
-    const text = (item) => (optionIsPercent ? item.pctText : item.f);
-    const map = new Map();
-    map.set(text(correct), correct);
-    for (const item of shuffleInPlace(CALC_PERCENT.slice())) {
-      if (map.size >= 4) break;
-      if (text(item) !== text(correct)) map.set(text(item), item);
-    }
-    const sorted = Array.from(map.entries()).sort((a, b) => a[1].pct - b[1].pct);
-    return {
-      options: sorted.map((entry) => entry[0]),
-      answer: sorted.findIndex((entry) => entry[1] === correct),
-    };
-  }
-
-  function calcRootOptions(index) {
-    const correct = CALC_ROOTS[index];
-    const fmt = (value) => value.toFixed(3);
-    const values = new Map([[fmt(correct.value), correct.value]]);
-    for (const other of shuffleInPlace(CALC_ROOTS.slice())) {
-      if (values.size >= 4) break;
-      if (other.n !== correct.n) values.set(fmt(other.value), other.value);
-    }
-    const sorted = Array.from(values.entries()).sort((a, b) => a[1] - b[1]);
-    return {
-      options: sorted.map((entry) => entry[0]),
-      answer: sorted.findIndex((entry) => entry[0] === fmt(correct.value)),
-    };
-  }
-
-  function buildCalcQuestion(category) {
-    if (category === "tables") {
-      const a = calcRandomInt(11, 25);
-      const b = calcRandomInt(2, 10);
-      const answer = a * b;
-      const built = calcNumericOptions(answer, [
-        a * (b + 1), a * (b - 1), (a + 1) * b, (a - 1) * b,
-        answer + 1, answer - 1, answer + 10, answer - 10, a * (b + 2), (a + 2) * b,
-      ]);
-      return { cat: category, prompt: `${a} × ${b} = ?`, explain: `${a} × ${b} = ${answer}`, ...built };
-    }
-    if (category === "squares") {
-      const n = calcRandomInt(11, 30);
-      const answer = n * n;
-      const built = calcNumericOptions(answer, [
-        (n - 1) * (n - 1), (n + 1) * (n + 1), answer - n, answer + n,
-        answer - 10, answer + 10, n * (n + 2), n * (n - 2),
-      ]);
-      return { cat: category, prompt: `${n}² = ?`, explain: `${n}² = ${n} × ${n} = ${answer}`, ...built };
-    }
-    if (category === "cubes") {
-      const n = calcRandomInt(5, 20);
-      const answer = n * n * n;
-      const built = calcNumericOptions(answer, [
-        (n - 1) * (n - 1) * (n - 1), (n + 1) * (n + 1) * (n + 1),
-        answer - n * n, answer + n * n, answer - n, answer + n,
-        answer - 100, answer + 100,
-      ]);
-      return { cat: category, prompt: `${n}³ = ?`, explain: `${n}³ = ${n} × ${n} × ${n} = ${answer}`, ...built };
-    }
-    if (category === "triplets") {
-      const [a, b, c] = calcPick(CALC_TRIPLETS);
-      let prompt;
-      let answer;
-      let explain;
-      let shown;
-      if (Math.random() < 0.5) {
-        prompt = `Right triangle: ${a}, ${b}, ? (hypotenuse)`;
-        answer = c;
-        shown = [a, b];
-        explain = `${a}² + ${b}² = ${a * a} + ${b * b} = ${c * c} = ${c}² → ${c}`;
-      } else if (Math.random() < 0.5) {
-        prompt = `Right triangle: ${a}, ?, ${c}`;
-        answer = b;
-        shown = [a, c];
-        explain = `${c}² − ${a}² = ${c * c} − ${a * a} = ${b * b} = ${b}² → ${b}`;
-      } else {
-        prompt = `Right triangle: ?, ${b}, ${c}`;
-        answer = a;
-        shown = [b, c];
-        explain = `${c}² − ${b}² = ${c * c} − ${b * b} = ${a * a} = ${a}² → ${a}`;
-      }
-      const built = calcNumericOptions(answer, [
-        answer + 1, answer - 1, answer + 2, answer - 2, answer + 3, answer - 3, answer + 4, answer - 4,
-        a + b, c - b, c - a, b - a,
-      ], new Set(shown));
-      return { cat: category, prompt, explain, ...built };
-    }
-    if (category === "percent") {
-      const item = calcPick(CALC_PERCENT);
-      const askPercent = Math.random() < 0.5;
-      if (askPercent) {
-        const built = calcStringOptions(item, true);
-        return { cat: category, prompt: `${item.f} = ?`, explain: `${item.f} = ${item.pctText}`, ...built };
-      }
-      const built = calcStringOptions(item, false);
-      return { cat: category, prompt: `${item.pctText} = ?`, explain: `${item.pctText} = ${item.f}`, ...built };
-    }
-    const index = calcRandomInt(0, CALC_ROOTS.length - 1);
-    const root = CALC_ROOTS[index];
-    const built = calcRootOptions(index);
-    return { cat: "roots", prompt: `√${root.n} ≈ ?`, explain: `√${root.n} ≈ ${root.value.toFixed(3)}`, ...built };
-  }
-
-  function accountCalcTime(endMs) {
-    const calc = state.calc;
-    const elapsedMs = Math.max(0, Math.min(endMs, calc.endsAt) - calc.startedAt);
-    const wholeSec = Math.floor(elapsedMs / 1000);
-    const delta = wholeSec - calc.accountedSec;
-    if (delta <= 0) return;
-    calc.accountedSec = wholeSec;
-    const record = calcTodayRecord(true);
-    record.seconds = Math.min(86400, record.seconds + delta);
-    saveCalcLog();
-  }
-
-  function updateCalcTimerDom(remainingMs) {
-    const calc = state.calc;
-    const sec = Math.max(0, Math.ceil(remainingMs / 1000));
-    const label = els.arenaInner.querySelector("[data-calc-time]");
-    if (label) label.textContent = formatTime(sec);
-    const timer = els.arenaInner.querySelector(".calc-timer");
-    if (timer) {
-      timer.classList.toggle("is-low", sec <= 60 && !calc.finished);
-      timer.setAttribute("aria-label", `Time left: ${formatTime(sec)}`);
-    }
-    const fill = els.arenaInner.querySelector("[data-calc-progress]");
-    if (fill) {
-      const total = Math.max(1, calc.durationMin * 60000);
-      const elapsedPct = Math.max(0, Math.min(100, Math.round(((total - Math.max(0, remainingMs)) / total) * 100)));
-      fill.style.width = `${elapsedPct}%`;
-    }
-  }
-
-  function tickCalc() {
-    const calc = state.calc;
-    if (!calc.active || calc.finished) return;
-    const now = Date.now();
-    const remaining = calc.endsAt - now;
-    accountCalcTime(Math.min(now, calc.endsAt));
-    updateCalcTimerDom(Math.max(0, remaining));
-    if (remaining <= 0) finishCalcDrill("timeup");
-  }
-
-  function nextCalcQuestion() {
-    const calc = state.calc;
-    if (!calc.active || calc.finished) return;
-    if (!calc.bag || calc.bag.length === 0) {
-      calc.bag = shuffleInPlace(CALC_TOPICS.map((topic) => topic.key));
-    }
-    calc.question = buildCalcQuestion(calc.bag.pop());
-    calc.picked = -1;
-    calc.pickedCorrect = false;
-    calc.qShownAt = Date.now();
-    calc.nextTimer = null;
-    renderAll();
-  }
-
-  function startCalcDrill(minutes) {
-    const durationMin = minutes === 20 ? 20 : 15;
-    const calc = state.calc;
-    if (calc.nextTimer) window.clearTimeout(calc.nextTimer);
-    const now = Date.now();
-    state.calcLog.lastDuration = durationMin;
-    saveCalcLog();
-    calc.active = true;
-    calc.finished = false;
-    calc.timedOut = false;
-    calc.durationMin = durationMin;
-    calc.startedAt = now;
-    calc.endsAt = now + durationMin * 60000;
-    calc.accountedSec = 0;
-    calc.question = null;
-    calc.picked = -1;
-    calc.pickedCorrect = false;
-    calc.attempts = 0;
-    calc.correct = 0;
-    calc.streak = 0;
-    calc.bestStreak = 0;
-    calc.totalResponseMs = 0;
-    calc.categoryStats = Object.create(null);
-    calc.bag = [];
-    calc.nextTimer = null;
-    exitRevision();
-    state.practicing = false;
-    state.noteOpen = false;
-    saveSettings();
-    closeDrawers({ restoreFocus: false });
-    nextCalcQuestion();
-    announce(`Calculation drill started. ${durationMin} minutes.`);
-  }
-
-  function setCalcDuration(minutes) {
-    state.calcLog.lastDuration = minutes === 20 ? 20 : 15;
-    saveCalcLog();
-    renderAll();
-    announce(`${state.calcLog.lastDuration} minute drill selected.`);
-  }
-
-  function answerCalc(index) {
-    const calc = state.calc;
-    if (!calc.active || calc.finished || !calc.question) return;
-    if (calc.picked >= 0) return;
-    if (!Number.isInteger(index) || index < 0 || index >= calc.question.options.length) return;
-    if (Date.now() >= calc.endsAt) {
-      finishCalcDrill("timeup");
-      return;
-    }
-    const question = calc.question;
-    const isRight = index === question.answer;
-    calc.picked = index;
-    calc.pickedCorrect = isRight;
-    calc.attempts += 1;
-    if (isRight) {
-      calc.correct += 1;
-      calc.streak += 1;
-      if (calc.streak > calc.bestStreak) calc.bestStreak = calc.streak;
-    } else {
-      calc.streak = 0;
-    }
-    calc.totalResponseMs += Math.max(0, Date.now() - calc.qShownAt);
-    const topic = calc.categoryStats[question.cat] || { attempts: 0, correct: 0 };
-    topic.attempts += 1;
-    if (isRight) topic.correct += 1;
-    calc.categoryStats[question.cat] = topic;
-
-    const record = calcTodayRecord(true);
-    record.attempts += 1;
-    if (isRight) record.correct += 1;
-    const dayTopic = record.categories[question.cat] || { attempts: 0, correct: 0 };
-    dayTopic.attempts += 1;
-    if (isRight) dayTopic.correct += 1;
-    record.categories[question.cat] = dayTopic;
-    saveCalcLog();
-
-    renderAll();
-    const delay = isRight ? 420 : 1150;
-    if (calc.nextTimer) window.clearTimeout(calc.nextTimer);
-    calc.nextTimer = window.setTimeout(() => {
-      calc.nextTimer = null;
-      if (state.calc.active && !state.calc.finished) nextCalcQuestion();
-    }, delay);
-  }
-
-  function finishCalcDrill(reason) {
-    const calc = state.calc;
-    if (!calc.active || calc.finished) return;
-    accountCalcTime(Math.min(Date.now(), calc.endsAt));
-    if (calc.nextTimer) {
-      window.clearTimeout(calc.nextTimer);
-      calc.nextTimer = null;
-    }
-    calc.finished = true;
-    calc.timedOut = reason === "timeup";
-    renderAll({ scrollTop: true });
-    announce(calc.timedOut ? "Time is up. Drill complete." : "Drill complete.");
-  }
-
-  function stopCalcSession() {
-    const calc = state.calc;
-    if (!calc.active) return;
-    if (!calc.finished) accountCalcTime(Math.min(Date.now(), calc.endsAt));
-    if (calc.nextTimer) window.clearTimeout(calc.nextTimer);
-    calc.nextTimer = null;
-    calc.active = false;
-    calc.finished = false;
-    calc.question = null;
-    calc.picked = -1;
-  }
-
-  function closeCalcDrill() {
-    stopCalcSession();
-    renderAll({ scrollTop: true });
-  }
-
-  function renderCalcCard() {
-    const now = new Date();
-    const today = calcTodayRecord(false) || { seconds: 0, attempts: 0, correct: 0 };
-    const seconds = today.seconds || 0;
-    const minutesDone = Math.min(15, Math.floor(seconds / 60));
-    const pct = Math.min(100, Math.round((seconds / CALC_GOAL_SEC) * 100));
-    const goalDone = seconds >= CALC_GOAL_SEC;
-    const accuracy = today.attempts ? Math.round((today.correct / today.attempts) * 100) : 0;
-    const streak = calcStreak();
-    const duration = state.calcLog.lastDuration;
-    const topicsHtml = CALC_TOPICS.map((topic) => `<span class="calc-topic">${esc(topic.label)}</span>`).join("");
-    const sub = goalDone
-      ? "Today's 15-minute goal is complete. Extra practice is always open."
-      : "A mixed 15–20 minute drill from all six topics. One session a day keeps calculation fast.";
-    return `<section class="calc-card${goalDone ? " is-complete" : ""}" aria-label="Daily calculation practice">
-      <header class="calc-card-head">
-        <div>
-          <div class="home-kicker">SSC CGL Calculation</div>
-          <h2 class="calc-title">Daily Calculation Drill · ${dateLabelFor(now)}</h2>
-          <p class="calc-sub">${esc(sub)}</p>
-        </div>
-        <button type="button" class="rev-start rev-start--head" data-calc-start>Start ${duration}-min drill</button>
-        <div class="rev-score" role="img" aria-label="${minutesDone} of 15 minutes done today">
-          <span class="rev-score-num">${minutesDone}</span>
-          <span class="rev-score-den">/ 15</span>
-          <span class="rev-score-label">min today</span>
-        </div>
-      </header>
-      <div class="calc-bar" aria-hidden="true"><div class="calc-fill" style="width:${pct}%"></div></div>
-      <div class="calc-topics">${topicsHtml}</div>
-      <footer class="calc-card-foot">
-        <div class="calc-durations" role="group" aria-label="Drill length">
-          <button type="button" class="calc-duration${duration === 15 ? " is-active" : ""}" data-calc-duration="15" aria-pressed="${duration === 15}">15 min</button>
-          <button type="button" class="calc-duration${duration === 20 ? " is-active" : ""}" data-calc-duration="20" aria-pressed="${duration === 20}">20 min</button>
-        </div>
-        <span class="calc-meta">${today.attempts} ${today.attempts === 1 ? "question" : "questions"} today · ${accuracy}% accuracy · ${streak} ${streak === 1 ? "day" : "days"} streak</span>
-      </footer>
-    </section>`;
-  }
-
-  function renderCalcScreen() {
-    const calc = state.calc;
-    if (calc.finished) return renderCalcSummary();
-    const question = calc.question;
-    if (!question) return "";
-    const remainingMs = Math.max(0, calc.endsAt - Date.now());
-    const remainingSec = Math.ceil(remainingMs / 1000);
-    const totalMs = Math.max(1, calc.durationMin * 60000);
-    const elapsedPct = Math.max(0, Math.min(100, Math.round(((totalMs - remainingMs) / totalMs) * 100)));
-    const answered = calc.picked >= 0;
-    const wrong = calc.attempts - calc.correct;
-    const optionButtons = question.options.map((option, index) => {
-      let className = "calc-option";
-      if (answered) {
-        if (index === question.answer) className += " is-correct";
-        else if (index === calc.picked) className += " is-wrong";
-        else className += " is-dim";
-      }
-      return `<button type="button" class="${className}" data-calc-option="${index}"${answered ? " disabled" : ""} aria-label="${esc(`${OPTION_KEYS[index]}. ${option}`)}">
-        <span class="calc-option-badge" aria-hidden="true">${OPTION_KEYS[index]}</span>
-        <span class="calc-option-text">${esc(option)}</span>
-      </button>`;
-    }).join("");
-    let feedbackHtml = "";
-    if (answered) {
-      feedbackHtml = calc.pickedCorrect
-        ? `<strong>Correct ✓</strong><span>${esc(question.explain)}</span>`
-        : `<strong>Wrong · Answer ${esc(question.options[question.answer])}</strong><span>${esc(question.explain)}</span>`;
-    }
-    return `<div class="calc-drill">
-      <header class="calc-drill-head">
-        <div class="calc-timer${remainingSec <= 60 ? " is-low" : ""}" role="timer" aria-label="Time left: ${formatTime(remainingSec)}">
-          <strong data-calc-time>${formatTime(remainingSec)}</strong>
-          <span>left</span>
-        </div>
-        <div class="calc-stats" aria-label="Drill score">
-          <span><strong>${calc.correct}</strong> correct</span>
-          <span><strong>${wrong}</strong> wrong</span>
-          <span><strong>${calc.streak}</strong> streak</span>
-        </div>
-        <button type="button" class="calc-end" data-calc-end>End drill</button>
-      </header>
-      <div class="calc-progress" aria-hidden="true"><div class="calc-progress-fill" data-calc-progress style="width:${elapsedPct}%"></div></div>
-      <section class="calc-stage" aria-label="Calculation question">
-        <span class="calc-cat">${esc(calcTopicLabel(question.cat))}</span>
-        <div class="calc-prompt">${esc(question.prompt)}</div>
-        <div class="calc-options" role="group" aria-label="Answer options">${optionButtons}</div>
-        <div class="calc-feedback${answered ? (calc.pickedCorrect ? " is-right" : " is-wrong") : ""}" role="status" aria-live="polite">${feedbackHtml}</div>
-      </section>
-      <p class="calc-hint">Press 1–4 or A–D to answer. Answers count toward today's 15-minute goal.</p>
-    </div>`;
-  }
-
-  function renderCalcSummary() {
-    const calc = state.calc;
-    const accuracy = calc.attempts ? Math.round((calc.correct / calc.attempts) * 100) : 0;
-    const avgSec = calc.attempts ? Math.round((calc.totalResponseMs / calc.attempts / 1000) * 10) / 10 : 0;
-    const today = calcTodayRecord(false) || { seconds: 0, attempts: 0, correct: 0 };
-    const daySec = today.seconds || 0;
-    const dayPct = Math.min(100, Math.round((daySec / CALC_GOAL_SEC) * 100));
-    const goalDone = daySec >= CALC_GOAL_SEC;
-    const catRows = CALC_TOPICS.map((topic) => {
-      const stats = calc.categoryStats[topic.key];
-      const attempts = stats ? stats.attempts : 0;
-      const correct = stats ? stats.correct : 0;
-      const pct = attempts ? Math.round((correct / attempts) * 100) : 0;
-      return `<div class="calc-cat-row">
-        <span class="calc-cat-name">${esc(topic.label)}</span>
-        <span class="calc-cat-meta">${correct} / ${attempts} correct · ${pct}%</span>
-        <span class="calc-cat-bar" aria-hidden="true"><span class="calc-cat-fill" style="width:${pct}%"></span></span>
-      </div>`;
-    }).join("");
-    const sessionMin = Math.floor((calc.accountedSec || 0) / 60);
-    const sessionRest = (calc.accountedSec || 0) % 60;
-    return `<div class="calc-drill">
-      <section class="calc-summary" aria-label="Drill result">
-        <header class="calc-summary-head">
-          <div>
-            <div class="home-kicker">SSC CGL Calculation</div>
-            <h1 class="calc-summary-title">${calc.timedOut ? "Time up! Drill complete" : "Drill ended"}</h1>
-            <p class="calc-sub">${goalDone ? "Today's 15-minute goal is complete." : `${formatTime(Math.max(0, CALC_GOAL_SEC - daySec))} more to finish today's 15-minute goal.`}</p>
-          </div>
-        </header>
-        <div class="calc-summary-grid">
-          <div class="calc-summary-stat"><span class="calc-summary-num">${calc.attempts}</span><span class="calc-summary-label">Questions</span></div>
-          <div class="calc-summary-stat"><span class="calc-summary-num">${calc.correct}</span><span class="calc-summary-label">Correct</span></div>
-          <div class="calc-summary-stat"><span class="calc-summary-num">${accuracy}%</span><span class="calc-summary-label">Accuracy</span></div>
-          <div class="calc-summary-stat"><span class="calc-summary-num">${calc.bestStreak}</span><span class="calc-summary-label">Best streak</span></div>
-        </div>
-        <p class="calc-summary-line">${sessionMin} min ${sessionRest} sec practiced · ${avgSec} sec per question · Today ${Math.min(15, Math.floor(daySec / 60))}/15 min (${dayPct}%)</p>
-        <div class="calc-bar" aria-hidden="true"><div class="calc-fill" style="width:${dayPct}%"></div></div>
-        <div class="calc-cat-list">${catRows}</div>
-        <div class="calc-summary-actions">
-          <button type="button" class="rev-start" data-calc-again>Practice again (${calc.durationMin} min)</button>
-          <button type="button" class="rev-banner-btn" data-calc-exit>Back to Home</button>
-        </div>
-      </section>
-    </div>`;
-  }
-
   function renderQuestion() {
-    if (state.calc.active) {
-      els.arenaInner.innerHTML = renderCalcScreen();
-      return;
-    }
     if (!state.practicing || !getActiveSheet()) {
       renderHome();
       return;
@@ -5407,7 +4769,6 @@
   function renderAll(options = {}) {
     const previousScroll = els.arenaScroll.scrollTop;
     els.app.classList.toggle("is-home", !state.practicing);
-    els.app.classList.toggle("is-calc", Boolean(state.calc.active));
     renderSidebar();
     renderBreadcrumb();
     renderMobileBar();
@@ -5446,11 +4807,6 @@
   }
 
   function goHome() {
-    if (state.calc.active) {
-      closeCalcDrill();
-      announce("Practice Home.");
-      return;
-    }
     if (!state.practicing) return;
     exitRevision();
     queueCurrentTime();
@@ -5594,48 +4950,6 @@
     const target = eventElement(event);
     if (!target) return;
 
-    const calcOption = target.closest("[data-calc-option]");
-    if (calcOption && els.arenaInner.contains(calcOption)) {
-      if (event.detail > 0) calcOption.blur();
-      answerCalc(Number(calcOption.getAttribute("data-calc-option")));
-      return;
-    }
-
-    const calcStart = target.closest("[data-calc-start]");
-    if (calcStart && els.arenaInner.contains(calcStart)) {
-      if (event.detail > 0) calcStart.blur();
-      startCalcDrill(state.calcLog.lastDuration);
-      return;
-    }
-
-    const calcDuration = target.closest("[data-calc-duration]");
-    if (calcDuration && els.arenaInner.contains(calcDuration)) {
-      if (event.detail > 0) calcDuration.blur();
-      setCalcDuration(Number(calcDuration.getAttribute("data-calc-duration")));
-      return;
-    }
-
-    const calcEnd = target.closest("[data-calc-end]");
-    if (calcEnd && els.arenaInner.contains(calcEnd)) {
-      if (event.detail > 0) calcEnd.blur();
-      finishCalcDrill("ended");
-      return;
-    }
-
-    const calcAgain = target.closest("[data-calc-again]");
-    if (calcAgain && els.arenaInner.contains(calcAgain)) {
-      if (event.detail > 0) calcAgain.blur();
-      startCalcDrill(state.calc.durationMin);
-      return;
-    }
-
-    const calcExit = target.closest("[data-calc-exit]");
-    if (calcExit && els.arenaInner.contains(calcExit)) {
-      if (event.detail > 0) calcExit.blur();
-      closeCalcDrill();
-      return;
-    }
-
     const viewToggle = target.closest("[data-view-toggle]");
     if (viewToggle && els.arenaInner.contains(viewToggle)) {
       if (event.detail > 0) viewToggle.blur();
@@ -5752,16 +5066,6 @@
     const target = eventElement(event);
     const tag = target ? target.tagName.toLowerCase() : "";
     if (target && (target.isContentEditable || tag === "input" || tag === "textarea" || tag === "select")) return;
-    if (state.calc.active) {
-      if (!state.calc.finished) {
-        const calcKeys = { "1": 0, "2": 1, "3": 2, "4": 3, a: 0, b: 1, c: 2, d: 3 };
-        if (!event.repeat && Object.prototype.hasOwnProperty.call(calcKeys, key)) {
-          event.preventDefault();
-          answerCalc(calcKeys[key]);
-        }
-      }
-      return;
-    }
     const interactive = target ? target.closest("button, a, summary, [role='button'], [contenteditable='true']") : null;
 
     if (key === "enter") {
@@ -5996,7 +5300,6 @@
     state.progress = loadProgress();
     state.revisionHistory = loadRevisionHistory();
     state.revisionPending = loadRevisionPending();
-    state.calcLog = loadCalcLog();
     state.sync.clientId = getClientId();
     state.sync.queue = loadQueue();
     state.sync.lastSyncAt = cleanIso(readString(STORAGE.lastSync, "")) || null;
