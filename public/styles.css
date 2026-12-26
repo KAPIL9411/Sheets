@@ -1768,6 +1768,40 @@ kbd {
   min-width: 0;
 }
 
+.home-greeting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  color: var(--text-2);
+  font-family: var(--font-head);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: 0.04em;
+}
+
+.home-greeting-wave {
+  display: inline-block;
+  font-size: 21px;
+  line-height: 1;
+  transform-origin: 70% 80%;
+  animation: home-wave 0.9s var(--ease) 2;
+}
+
+@keyframes home-wave {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(16deg); }
+  50% { transform: rotate(-8deg); }
+  75% { transform: rotate(12deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-greeting-wave {
+    animation: none;
+  }
+}
+
 .home-title {
   max-width: 620px;
   color: var(--text);

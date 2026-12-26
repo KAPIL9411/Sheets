@@ -4481,6 +4481,19 @@
     });
   }
 
+  function homeGreeting() {
+    const hour = new Date().getHours();
+    let part = "Good Evening";
+    if (hour >= 5 && hour < 12) part = "Good Morning";
+    else if (hour >= 12 && hour < 17) part = "Good Afternoon";
+    else if (hour >= 21 || hour < 5) part = "Good Night";
+    const user = state.auth && state.auth.user;
+    let name = "";
+    if (user && typeof user.name === "string") name = user.name.trim().split(/\s+/)[0] || "";
+    else if (user && typeof user.email === "string") name = user.email.split("@")[0] || "";
+    return name ? `${part}, ${name}` : part;
+  }
+
   function renderHome() {
     if (state.sheets.length === 0) {
       els.arenaInner.innerHTML = `
@@ -4538,6 +4551,10 @@
         <header class="home-hero">
           <div class="home-hero-top">
             <div class="home-hero-copy">
+              <div class="home-greeting">
+                <span class="home-greeting-text">${esc(homeGreeting())}</span>
+                <span class="home-greeting-wave" aria-hidden="true">👋</span>
+              </div>
               <h1 class="home-title">What do you want to practice today?</h1>
               <p class="home-text">Pick a chapter and a sheet to begin. Your progress is saved automatically.</p>
             </div>
