@@ -3678,7 +3678,7 @@
   function renderBreadcrumb() {
     const sheet = getActiveSheet();
     if (!state.practicing || !sheet) {
-      els.breadcrumb.innerHTML = '<span class="breadcrumb-seg breadcrumb-seg--current">Practice Home</span>';
+      els.breadcrumb.innerHTML = "";
       return;
     }
     const question = getActiveQuestion();
@@ -4535,21 +4535,23 @@
 
     els.arenaInner.innerHTML = `
       <div class="home">
-        <header class="home-head">
-          <div class="home-kicker">Practice Desk</div>
-          <div class="home-head-row">
-            <h1 class="home-title">What do you want to practice today?</h1>
+        <header class="home-hero">
+          <div class="home-hero-top">
+            <div class="home-hero-copy">
+              <h1 class="home-title">What do you want to practice today?</h1>
+              <p class="home-text">Pick a chapter and a sheet to begin. Your progress is saved automatically.</p>
+            </div>
             <div class="home-search">
+              <svg class="home-search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
               <input type="search" class="home-search-input" data-home-search placeholder="Search chapters…" value="${esc(state.homeSearch)}" aria-label="Search chapters" autocomplete="off">
             </div>
           </div>
-          <p class="home-text">Pick a chapter and a sheet to begin. Your progress is saved automatically.</p>
           <div class="home-summary" aria-label="Library summary">
-            <span><strong>${chapterCount}</strong> ${chapterCount === 1 ? "chapter" : "chapters"}</span>
-            <span><strong>${sheetCount}</strong> ${sheetCount === 1 ? "sheet" : "sheets"}</span>
-            <span><strong>${questionCount}</strong> ${questionCount === 1 ? "question" : "questions"}</span>
-            <span><strong>${answeredCount}</strong> answered</span>
-            <span><strong>${questionCount - answeredCount}</strong> left</span>
+            <div class="home-stat"><span class="home-stat-num">${chapterCount}</span><span class="home-stat-label">Chapters</span></div>
+            <div class="home-stat"><span class="home-stat-num">${sheetCount}</span><span class="home-stat-label">Sheets</span></div>
+            <div class="home-stat"><span class="home-stat-num">${questionCount}</span><span class="home-stat-label">Questions</span></div>
+            <div class="home-stat home-stat--answered"><span class="home-stat-num">${answeredCount}</span><span class="home-stat-label">Answered</span></div>
+            <div class="home-stat"><span class="home-stat-num">${questionCount - answeredCount}</span><span class="home-stat-label">Left</span></div>
           </div>
         </header>
         ${renderRevisionCard()}
