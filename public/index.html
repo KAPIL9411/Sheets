@@ -20,6 +20,124 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600&family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
+  <style>
+    /* App loader: inline so it paints before app.js and web fonts finish. */
+    .app-loader {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #121417;
+      color: #e6e8ec;
+      font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+      opacity: 1;
+      visibility: visible;
+      transition: opacity 0.4s ease, visibility 0.4s ease;
+    }
+    html[data-theme="light"] .app-loader {
+      background: #f5f2ea;
+      color: #172033;
+    }
+    .app-loader--done {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .app-loader-inner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .app-loader-mark {
+      position: relative;
+      width: 92px;
+      height: 92px;
+      display: grid;
+      place-items: center;
+      margin-bottom: 22px;
+    }
+    .app-loader-mark img {
+      position: relative;
+      z-index: 1;
+      width: 64px;
+      height: 64px;
+      border-radius: 18px;
+      box-shadow: 0 10px 28px rgba(242, 10, 23, 0.38);
+      animation: appLoaderBob 1.9s ease-in-out infinite;
+    }
+    .app-loader-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 26px;
+      border: 2px solid rgba(242, 10, 23, 0.6);
+      animation: appLoaderPulse 1.9s ease-out infinite;
+    }
+    .app-loader-ring--late {
+      animation-delay: 0.95s;
+    }
+    .app-loader-title {
+      display: flex;
+      gap: 0.16em;
+      font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+      font-size: 34px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      line-height: 1;
+      text-transform: uppercase;
+    }
+    .app-loader-title em {
+      font-style: normal;
+      color: #f20a17;
+    }
+    .app-loader-sub {
+      margin-top: 10px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      opacity: 0.55;
+    }
+    .app-loader-bar {
+      width: 168px;
+      height: 4px;
+      margin-top: 26px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+    html[data-theme="light"] .app-loader-bar {
+      background: rgba(23, 32, 51, 0.12);
+    }
+    .app-loader-bar span {
+      display: block;
+      width: 42%;
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, #ff5a63, #f20a17);
+      transform: translateX(-110%);
+      animation: appLoaderSlide 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+    @keyframes appLoaderBob {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-6px) scale(1.03); }
+    }
+    @keyframes appLoaderPulse {
+      0% { transform: scale(0.82); opacity: 0.85; }
+      100% { transform: scale(1.5); opacity: 0; }
+    }
+    @keyframes appLoaderSlide {
+      0% { transform: translateX(-110%); }
+      100% { transform: translateX(260%); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .app-loader-mark img,
+      .app-loader-ring,
+      .app-loader-bar span { animation: none; }
+      .app-loader-bar span { transform: translateX(0); }
+    }
+  </style>
   <script>
     (function () {
       try {
@@ -30,6 +148,25 @@
   </script>
 </head>
 <body>
+  <div class="app-loader" id="appLoader" role="status" aria-live="polite" aria-label="Opening SheetsPractice">
+    <div class="app-loader-inner">
+      <div class="app-loader-mark">
+        <span class="app-loader-ring"></span>
+        <span class="app-loader-ring app-loader-ring--late"></span>
+        <img src="/icons/sheetspractice-logo.png?v=5" alt="" width="64" height="64">
+      </div>
+      <div class="app-loader-title">SHEETS<em>PRACTICE</em></div>
+      <div class="app-loader-sub">SSC MATHS · Sheet Practice</div>
+      <div class="app-loader-bar"><span></span></div>
+    </div>
+  </div>
+  <script>
+    /* Failsafe: never keep the loader on screen if app.js fails to start. */
+    window.setTimeout(function () {
+      var loader = document.getElementById("appLoader");
+      if (loader) loader.classList.add("app-loader--done");
+    }, 9000);
+  </script>
   <a class="skip-link" href="#arena">Skip to question</a>
 
   <div class="app" id="app">

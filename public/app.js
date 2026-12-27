@@ -5541,6 +5541,22 @@
 
   // ── Boot ───────────────────────────────────────────────────────────────
 
+  function dismissAppLoader() {
+    const loader = document.getElementById("appLoader");
+    if (!loader || loader.classList.contains("app-loader--done")) return;
+    const hide = () => {
+      loader.classList.add("app-loader--done");
+      window.setTimeout(() => loader.remove(), 500);
+    };
+    // Keep the loader long enough to read, then wait for fonts and one painted frame.
+    const minShow = Math.max(0, 520 - performance.now());
+    window.setTimeout(() => {
+      const fonts = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+      Promise.race([fonts, new Promise((resolve) => window.setTimeout(resolve, 700))])
+        .then(() => requestAnimationFrame(() => requestAnimationFrame(hide)));
+    }, minShow);
+  }
+
   function init() {
     applyTheme(document.documentElement.dataset.theme);
 
@@ -5598,6 +5614,7 @@
     refreshAuthUI();
     applyInertness();
     renderAll({ scrollTop: true });
+    dismissAppLoader();
     window.setInterval(onTick, 1000);
     window.setInterval(guardWatermark, 1200);
 
