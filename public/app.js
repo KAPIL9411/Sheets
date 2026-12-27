@@ -4589,12 +4589,15 @@
       </div>
       <div class="site-footer-brand" aria-hidden="true">sheetspractice</div>
       <div class="site-footer-sticker site-footer-sticker--left" aria-hidden="true">
-        <svg class="site-footer-clock" viewBox="0 0 24 24">
-          <circle cx="12" cy="13" r="7" fill="#fff" stroke="#e11d2b" stroke-width="2"/>
-          <path d="M12 13V9M12 13l2.6 1.8" fill="none" stroke="#1D4ED8" stroke-width="2" stroke-linecap="round"/>
-          <path d="M5.5 4.5 3.5 2.8M18.5 4.5l2-1.7" fill="none" stroke="#e11d2b" stroke-width="2" stroke-linecap="round"/>
-        </svg>
-        <span class="site-footer-sticker-text">PRACTICE<br><strong>24/7</strong></span>
+        <span class="site-footer-sticker-top">PRACTICE</span>
+        <span class="site-footer-sticker-bottom">
+          <svg class="site-footer-clock" viewBox="0 0 44 44">
+            <path d="M8.5 7.5 3 2M35.5 7.5 41 2" fill="none" stroke="#4846a8" stroke-width="3.6" stroke-linecap="round"/>
+            <circle cx="22" cy="25" r="15" fill="#ffe765" stroke="#4846a8" stroke-width="3.6"/>
+            <path d="M22 25v-8.5M22 25l5.6 3.6" fill="none" stroke="#4846a8" stroke-width="3.6" stroke-linecap="round"/>
+          </svg>
+          <strong>24|7</strong>
+        </span>
       </div>
       <div class="site-footer-sticker site-footer-sticker--right" aria-hidden="true">
         <img src="/icons/sheetspractice-logo.png?v=5" alt="">
