@@ -4471,7 +4471,7 @@ kbd {
   background: #fbfaef;
   color: #4846a8;
   box-shadow: 0 6px 0 #c9c6e7, 0 14px 24px rgba(8, 17, 32, 0.3);
-  transform: rotate(-11deg);
+  transform: rotate(-11deg) scale(0.8);
   font-style: italic;
   font-weight: 800;
   line-height: 0.95;
