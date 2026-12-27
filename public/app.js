@@ -1687,7 +1687,32 @@
   }
 
   function toggleTheme() {
-    applyTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
+    const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+    const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduceMotion || typeof document.startViewTransition !== "function") {
+      applyTheme(next);
+      return;
+    }
+    // Circular reveal from the theme button: the new theme expands over the old one.
+    const rect = els.themeToggle.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+    try {
+      const transition = document.startViewTransition(() => applyTheme(next));
+      transition.ready.then(() => {
+        document.documentElement.animate(
+          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+          {
+            duration: 540,
+            easing: "cubic-bezier(0.22, 0.61, 0.36, 1)",
+            pseudoElement: "::view-transition-new(root)",
+          }
+        );
+      }).catch(() => {});
+    } catch (error) {
+      applyTheme(next);
+    }
   }
 
   function applyReadingScale() {

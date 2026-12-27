@@ -90,6 +90,22 @@
   --scrim: rgba(23, 32, 51, 0.42);
 }
 
+/* ── Theme switch: circular reveal (View Transitions) ─────────────────── */
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
+}
+
 /* ── Base ──────────────────────────────────────────────────────────────── */
 
 *,
