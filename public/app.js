@@ -869,6 +869,18 @@
     };
   }
 
+  function subjectHasPyqToggle(name) {
+    return canonicalSubject(name) !== "English";
+  }
+
+  function pyqViewEnabled() {
+    return subjectHasPyqToggle(activeSubject());
+  }
+
+  function activeSheetView() {
+    return pyqViewEnabled() && state.sheetView === "pyq" ? "pyq" : "sheets";
+  }
+
   function getSheetYears(sheet) {
     const labels = Array.from(new Set(sheet.questions.map((question) => (question.year || "").trim()).filter(Boolean)));
     if (labels.length === 0) return "";
@@ -3819,7 +3831,6 @@
       state.noteOpen = false;
     }
     state.subject = next;
-    state.sheetView = "sheets";
     state.homeSearch = "";
     state.homeSearchFocused = false;
     state.homeSuggestIndex = -1;
@@ -3830,7 +3841,8 @@
   }
 
   function renderViewToggle(scope, counts) {
-    const view = state.sheetView === "pyq" ? "pyq" : "sheets";
+    if (!pyqViewEnabled()) return "";
+    const view = activeSheetView();
     const option = (key, label) => {
       const active = view === key;
       return `<button type="button" class="view-toggle-btn${active ? " is-active" : ""}" role="tab" aria-selected="${active}" data-view-toggle="${key}" data-view-scope="${scope}">` +
@@ -3858,7 +3870,8 @@
       const subjectName = activeSubject();
       const scoped = activeSubjectSheets();
       const split = splitHierarchy(scoped);
-      const view = state.sheetView === "pyq" ? "pyq" : "sheets";
+      const showPyq = pyqViewEnabled();
+      const view = activeSheetView();
       const html = [renderSubjectToggle("sidebar"), renderViewToggle("sidebar", sheetViewCounts())];
       const counter = { value: 0 };
       if (scoped.length === 0) {
@@ -3867,7 +3880,8 @@
         if (split.pyq.length > 0) html.push(renderSidebarTree(split.pyq, activeId, counter));
         else html.push(`<p class="side-empty">No ${esc(subjectName)} PYQ sheets yet. Import a sheet with "sheetType": "pyq".</p>`);
       } else {
-        if (split.regular.length > 0) html.push(renderSidebarTree(split.regular, activeId, counter));
+        const tree = showPyq ? split.regular : buildHierarchy(scoped);
+        if (tree.length > 0) html.push(renderSidebarTree(tree, activeId, counter));
         else html.push(`<p class="side-empty">No ${esc(subjectName)} practice sheets yet. Import a Sheet JSON file below.</p>`);
       }
       els.chapterList.innerHTML = html.join("");
@@ -4740,7 +4754,7 @@
       else item.regular += 1;
     }
     for (const item of out) {
-      item.sheetView = state.sheetView === "pyq" && item.pyq > 0 ? "pyq" : item.regular > 0 ? "sheets" : "pyq";
+      item.sheetView = !pyqViewEnabled() ? "sheets" : state.sheetView === "pyq" && item.pyq > 0 ? "pyq" : item.regular > 0 ? "sheets" : "pyq";
     }
     const qCompact = q.replace(/[^a-z0-9]/g, "");
     const rank = (item) => {
@@ -4773,7 +4787,7 @@
     state.homeSearch = chapterName;
     state.homeSearchFocused = false;
     state.homeSuggestIndex = -1;
-    if ((view === "pyq" || view === "sheets") && state.sheetView !== view) state.sheetView = view;
+    if (pyqViewEnabled() && (view === "pyq" || view === "sheets") && state.sheetView !== view) state.sheetView = view;
     saveSettings();
     renderAll();
     const target = Array.from(els.arenaInner.querySelectorAll(".home-chapter")).find((section) => {
@@ -4803,7 +4817,7 @@
       <div class="site-footer-links">
         <button type="button" class="site-footer-link" data-footer-link="sheets">Practice sheets</button>
         <button type="button" class="site-footer-link" data-footer-link="revision">Daily Revision</button>
-        <button type="button" class="site-footer-link" data-footer-link="pyq">PYQ <svg class="site-footer-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></button>
+        ${pyqViewEnabled() ? `<button type="button" class="site-footer-link" data-footer-link="pyq">PYQ <svg class="site-footer-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></button>` : ""}
       </div>
       <div class="site-footer-brand" aria-hidden="true">sheetspractice</div>
       <div class="site-footer-sticker site-footer-sticker--left" aria-hidden="true">
@@ -4841,7 +4855,7 @@
       return;
     }
     if (kind === "pyq" || kind === "sheets") {
-      if (state.sheetView !== kind) setSheetView(kind);
+      if (pyqViewEnabled() && state.sheetView !== kind) setSheetView(kind);
       scrollHomeTo(".home-view-bar");
       return;
     }
@@ -4853,9 +4867,7 @@
       const kind = view === "pyq" ? "PYQ " : "";
       return `<p class="home-pyq-empty">No ${esc(subjectName)} ${kind}sheets yet. Import a Sheet JSON with "subject": "${esc(subjectName)}".</p>`;
     }
-    const viewNote = view === "pyq"
-      ? "PYQ sheets use \"sheetType\": \"pyq\" and a \"year\" on each question."
-      : "Each class or practice set becomes a sheet under its chapter.";
+    const viewNote = "Each class or practice set becomes a sheet under its chapter.";
     const sample = [
       "{",
       "  \"subject\": \"English\",",
@@ -4870,7 +4882,7 @@
     return `<section class="home-subject-empty" aria-label="English section setup">
       <div class="home-kicker">English Section</div>
       <h2 class="home-subject-empty-title">English is ready for your QEng PYQ batch.</h2>
-      <p class="home-subject-empty-text">Import class-wise sheets with <code>"subject": "English"</code>. ${esc(viewNote)} English chapters stay separate from Maths, with their own progress, search, revision plan and PYQ view.</p>
+      <p class="home-subject-empty-text">Import class-wise sheets with <code>"subject": "English"</code>. ${esc(viewNote)} English chapters stay separate from Maths, with their own progress, search and revision plan.</p>
       <div class="home-subject-topics" aria-label="Supported English chapters">
         ${ENGLISH_TOPICS.map((topic) => `<span class="home-subject-topic">${esc(topic)}</span>`).join("")}
       </div>
@@ -4909,9 +4921,10 @@
       ? scopedSheets.filter((sheet) => homeSearchMatches(sheet, homeQuery))
       : scopedSheets;
     const split = splitHierarchy(filteredSheets);
-    const view = state.sheetView === "pyq" ? "pyq" : "sheets";
+    const showPyq = pyqViewEnabled();
+    const view = activeSheetView();
     const viewCounts = sheetViewCounts();
-    const regularHtml = renderHomeHierarchy(split.regular);
+    const regularHtml = renderHomeHierarchy(showPyq ? split.regular : buildHierarchy(filteredSheets));
     const pyqSheetCount = viewCounts.pyq;
     const pyqQuestionCount = scopedSheets.filter(isPyqSheet).reduce((sum, sheet) => sum + sheet.questions.length, 0);
     const sheetsHtml = scopedEmpty
