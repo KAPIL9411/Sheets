@@ -463,6 +463,7 @@
   function plainText(value) {
     return String(value == null ? "" : value)
       .replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, "$1/$2")
+      .replace(/<\/?u>/gi, "")
       .replace(/\*\*/g, "")
       .replace(/\s+/g, " ")
       .trim();
@@ -475,7 +476,7 @@
     }, 30);
   }
 
-  // ── Safe rich text: **bold**, \frac{a}{b}, newlines ────────────────────
+  // ── Safe rich text: **bold**, <u>underline</u>, \frac{a}{b}, newlines ──
 
   function renderRich(input) {
     const text = String(input == null ? "" : input);
@@ -497,6 +498,15 @@
     function parse(allowBold, closeOnBold) {
       let html = "";
       while (index < text.length) {
+        if (text.slice(index, index + 3).toLowerCase() === "<u>") {
+          const closeAt = text.toLowerCase().indexOf("</u>", index + 3);
+          if (closeAt !== -1) {
+            html += `<u>${renderRich(text.slice(index + 3, closeAt))}</u>`;
+            index = closeAt + 4;
+            continue;
+          }
+        }
+
         if (text.startsWith("**", index)) {
           if (closeOnBold) return { html, closed: true };
           if (allowBold) {
