@@ -102,6 +102,101 @@
       ],
     },
   ];
+  const ENGLISH_REVISION_PLAN = [
+    {
+      day: 1,
+      label: "Monday",
+      short: "Mon",
+      tasks: [
+        { key: "en-error", label: "Error Spotting", short: "Error Spotting", test: (text) => /error|spotting/.test(text) },
+        { key: "en-improvement", label: "Sentence Improvement", short: "Improvement", test: (text) => /improv/.test(text) },
+        { key: "en-fillers", label: "Fillers", short: "Fillers", test: (text) => /filler|fill in the blank/.test(text) },
+      ],
+    },
+    {
+      day: 2,
+      label: "Tuesday",
+      short: "Tue",
+      tasks: [
+        { key: "en-narration", label: "Narration", short: "Narration", test: (text) => /narration|direct.*indirect|reported speech/.test(text) },
+        { key: "en-voice", label: "Active–Passive Voice", short: "Voice", test: (text) => /\bvoice\b|passive/.test(text) },
+        { key: "en-sva", label: "Subject–Verb Agreement", short: "Subject–Verb", test: (text) => /subject.*verb|agreement/.test(text) },
+      ],
+    },
+    {
+      day: 3,
+      label: "Wednesday",
+      short: "Wed",
+      tasks: [
+        { key: "en-pqrs", label: "PQRS", short: "PQRS", test: (text) => /\bpqrs\b|para ?jumble|jumble|rearrang|odd sentence/.test(text) },
+        { key: "en-cloze", label: "Cloze Test", short: "Cloze", test: (text) => /cloze/.test(text) },
+        { key: "en-idioms", label: "Idioms & Phrases", short: "Idioms", test: (text) => /idiom|phrase/.test(text) },
+      ],
+    },
+    {
+      day: 4,
+      label: "Thursday",
+      short: "Thu",
+      tasks: [
+        { key: "en-synonyms", label: "Synonyms", short: "Synonyms", test: (text) => /synonym/.test(text) },
+        { key: "en-antonyms", label: "Antonyms", short: "Antonyms", test: (text) => /antonym/.test(text) },
+        { key: "en-oneword", label: "One Word Substitution", short: "One Word", test: (text) => /one word/.test(text) },
+      ],
+    },
+    {
+      day: 5,
+      label: "Friday",
+      short: "Fri",
+      tasks: [
+        { key: "en-spelling", label: "Spelling", short: "Spelling", test: (text) => /spell/.test(text) },
+        { key: "en-prepositions", label: "Prepositions", short: "Prepositions", test: (text) => /preposition/.test(text) },
+        { key: "en-tenses", label: "Tenses", short: "Tenses", test: (text) => /tense/.test(text) },
+      ],
+    },
+    {
+      day: 6,
+      label: "Saturday",
+      short: "Sat",
+      tasks: [
+        { key: "en-rc", label: "Reading Comprehension", short: "RC", test: (text) => /\brc\b|comprehension|passage/.test(text) },
+        { key: "en-articles", label: "Articles", short: "Articles", test: (text) => /\barticles?\b/.test(text) },
+        { key: "en-conditional", label: "Conditional Sentences", short: "Conditional", test: (text) => /conditional/.test(text) },
+      ],
+    },
+    {
+      day: 0,
+      label: "Sunday",
+      short: "Sun",
+      tasks: [
+        { key: "en-error", label: "Error Spotting", short: "Error Spotting", test: (text) => /error|spotting/.test(text) },
+        { key: "en-narration", label: "Narration", short: "Narration", test: (text) => /narration|direct.*indirect|reported speech/.test(text) },
+        { key: "en-rc", label: "Reading Comprehension", short: "RC", test: (text) => /\brc\b|comprehension|passage/.test(text) },
+      ],
+    },
+  ];
+  const BASE_SUBJECTS = ["Maths", "English"];
+  const ENGLISH_TOPICS = [
+    "Error Spotting",
+    "Sentence Improvement",
+    "Fillers",
+    "Cloze Test",
+    "Narration",
+    "Active–Passive Voice",
+    "Subject–Verb Agreement",
+    "PQRS",
+    "Para Jumbles",
+    "Reading Comprehension",
+    "Idioms & Phrases",
+    "Synonyms",
+    "Antonyms",
+    "One Word Substitution",
+    "Spelling",
+    "Prepositions",
+    "Tenses",
+    "Articles",
+    "Conditional Sentences",
+    "Sentence Connectors",
+  ];
   const VALID_STATUS = new Set(["unsolved", "right", "wrong"]);
   const AUTO_SYNC_DELAY = 12000;
   const SYNC_BATCH_SIZE = 100;
@@ -199,6 +294,7 @@
     leftCollapsed: false,
     timedPractice: false,
     sheetView: "sheets",
+    subject: "",
     homeSearch: "",
     homeSearchFocused: false,
     homeSuggestIndex: -1,
@@ -460,12 +556,21 @@
     return trimmed;
   }
 
+  function canonicalSubject(value) {
+    const trimmed = String(value == null ? "" : value).trim();
+    if (!trimmed) return "Maths";
+    const key = trimmed.toLowerCase().replace(/[^a-z0-9]+/g, "");
+    if (["math", "maths", "mathematics", "quant", "quantitativeaptitude", "arithmetic"].includes(key)) return "Maths";
+    if (["english", "eng", "englishlanguage", "englishgrammar"].includes(key)) return "English";
+    return trimmed.replace(/\s+/g, " ");
+  }
+
   function normalizeSheet(raw) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
       throw new Error("Sheet JSON must be a single sheet object.");
     }
 
-    const subject = requireText(raw.subject, "subject", 120);
+    const subject = canonicalSubject(requireText(raw.subject, "subject", 120));
     const chapterId = requireText(raw.chapterId, "chapterId", 120);
     const chapterName = requireText(raw.chapterName, "chapterName", 160);
     const sheetId = requireText(raw.sheetId, "sheetId", 120);
@@ -669,6 +774,7 @@
       leftCollapsed: safe.leftCollapsed === true,
       timedPractice: safe.timedPractice === true,
       sheetView: safe.sheetView === "pyq" ? "pyq" : "sheets",
+      subject: typeof safe.subject === "string" ? safe.subject : "",
       fontScaleIndex: clampInt(safe.fontScaleIndex, 0, FONT_SCALES.length - 1, DEFAULT_FONT_INDEX),
     };
   }
@@ -682,6 +788,7 @@
       leftCollapsed: state.leftCollapsed,
       timedPractice: state.timedPractice,
       sheetView: state.sheetView,
+      subject: activeSubject(),
       fontScaleIndex: state.fontScaleIndex,
     });
   }
@@ -713,6 +820,42 @@
 
   function chapterKeyFor(subject, chapterId) {
     return `${subject}::${chapterId}`;
+  }
+
+  function subjectTabs() {
+    const names = BASE_SUBJECTS.slice();
+    for (const sheet of state.sheets) {
+      const name = sheet.subject;
+      if (name && !names.includes(name)) names.push(name);
+    }
+    return names;
+  }
+
+  function activeSubject() {
+    const name = canonicalSubject(state.subject || "Maths");
+    return subjectTabs().includes(name) ? name : "Maths";
+  }
+
+  function activeSubjectSheets() {
+    const name = activeSubject();
+    return state.sheets.filter((sheet) => sheet.subject === name);
+  }
+
+  function subjectSheetCount(name) {
+    let count = 0;
+    for (const sheet of state.sheets) {
+      if (sheet.subject === name) count += 1;
+    }
+    return count;
+  }
+
+  function initialSubject(stored) {
+    const tabs = subjectTabs();
+    const wanted = canonicalSubject(stored || "");
+    if (typeof stored === "string" && stored.trim() && tabs.includes(wanted)) return wanted;
+    if (state.sheets.some((sheet) => sheet.subject === "Maths")) return "Maths";
+    if (state.sheets.some((sheet) => sheet.subject === "English")) return "English";
+    return "Maths";
   }
 
   function isPyqSheet(sheet) {
@@ -3642,8 +3785,48 @@
   }
 
   function sheetViewCounts() {
-    const pyq = state.sheets.filter(isPyqSheet).length;
-    return { sheets: state.sheets.length - pyq, pyq };
+    const scoped = activeSubjectSheets();
+    const pyq = scoped.filter(isPyqSheet).length;
+    return { sheets: scoped.length - pyq, pyq };
+  }
+
+  function renderSubjectToggle(scope) {
+    const tabs = subjectTabs();
+    if (tabs.length === 0) return "";
+    const active = activeSubject();
+    const options = tabs.map((name) => {
+      const isActive = name === active;
+      const sheets = subjectSheetCount(name);
+      return `<button type="button" class="subject-toggle-btn${isActive ? " is-active" : ""}" role="tab" aria-selected="${isActive}" data-subject-toggle="${esc(name)}" data-subject-scope="${scope}">` +
+        `<span class="subject-toggle-label">${esc(name)}</span>` +
+        `<span class="subject-toggle-count" title="${sheets} ${sheets === 1 ? "sheet" : "sheets"}">${sheets}</span>` +
+        "</button>";
+    }).join("");
+    return `<div class="subject-toggle" role="tablist" aria-label="Choose subject">${options}</div>`;
+  }
+
+  function setSubject(name) {
+    const next = canonicalSubject(name);
+    if (next === activeSubject()) return;
+    if (state.practicing) {
+      exitRevision();
+      queueCurrentTime();
+      state.practicing = false;
+      state.activeSheetId = null;
+      state.activeQuestionId = null;
+      state.topic = "All";
+      state.status = "all";
+      state.noteOpen = false;
+    }
+    state.subject = next;
+    state.sheetView = "sheets";
+    state.homeSearch = "";
+    state.homeSearchFocused = false;
+    state.homeSuggestIndex = -1;
+    saveSettings();
+    renderAll({ scrollTop: true });
+    closeDrawers({ restoreFocus: false });
+    announce(`${next} section.`);
   }
 
   function renderViewToggle(scope, counts) {
@@ -3672,16 +3855,20 @@
     if (state.sheets.length === 0) {
       els.chapterList.innerHTML = '<p class="side-empty">No sheets found. Import a Sheet JSON file below.</p>';
     } else {
-      const split = splitHierarchy(state.sheets);
+      const subjectName = activeSubject();
+      const scoped = activeSubjectSheets();
+      const split = splitHierarchy(scoped);
       const view = state.sheetView === "pyq" ? "pyq" : "sheets";
-      const html = [renderViewToggle("sidebar", sheetViewCounts())];
+      const html = [renderSubjectToggle("sidebar"), renderViewToggle("sidebar", sheetViewCounts())];
       const counter = { value: 0 };
-      if (view === "pyq") {
+      if (scoped.length === 0) {
+        html.push(`<p class="side-empty">No ${esc(subjectName)} sheets yet. Import a Sheet JSON with "subject": "${esc(subjectName)}".</p>`);
+      } else if (view === "pyq") {
         if (split.pyq.length > 0) html.push(renderSidebarTree(split.pyq, activeId, counter));
-        else html.push('<p class="side-empty">No PYQ sheets yet. Import a sheet with "sheetType": "pyq".</p>');
+        else html.push(`<p class="side-empty">No ${esc(subjectName)} PYQ sheets yet. Import a sheet with "sheetType": "pyq".</p>`);
       } else {
         if (split.regular.length > 0) html.push(renderSidebarTree(split.regular, activeId, counter));
-        else html.push('<p class="side-empty">No practice sheets yet. Import a Sheet JSON file below.</p>');
+        else html.push(`<p class="side-empty">No ${esc(subjectName)} practice sheets yet. Import a Sheet JSON file below.</p>`);
       }
       els.chapterList.innerHTML = html.join("");
     }
@@ -3726,8 +3913,8 @@
   function renderMobileBar() {
     const sheet = getActiveSheet();
     if (!sheet) {
-      els.mobileChapter.textContent = "SSC Maths";
-      els.mobileSheet.textContent = "Sheet Practice";
+      els.mobileChapter.textContent = "SSC CGL";
+      els.mobileSheet.textContent = "Maths & English";
       els.mobileProgress.textContent = "0/0";
       return;
     }
@@ -4037,14 +4224,20 @@
     flushRevisionHistory();
   }
 
+  function revisionPlanForSubject() {
+    return activeSubject() === "English" ? ENGLISH_REVISION_PLAN : REVISION_PLAN;
+  }
+
   function revisionPlanForDay(dayIndex) {
-    return REVISION_PLAN.find((entry) => entry.day === dayIndex) || REVISION_PLAN[0];
+    const plan = revisionPlanForSubject();
+    return plan.find((entry) => entry.day === dayIndex) || plan[0];
   }
 
   function buildRevisionDay(entry, todayKey) {
     const baseTarget = entry.tasks.length >= 3 ? 15 : entry.tasks.length === 2 ? 20 : 25;
+    const scopedSheets = activeSubjectSheets();
     const allChapters = [];
-    for (const subject of state.hierarchy) {
+    for (const subject of buildHierarchy(scopedSheets)) {
       for (const chapter of subject.chapters) allChapters.push(chapter);
     }
     const usedChapters = new Set();
@@ -4099,7 +4292,7 @@
     let hardTotal = 0;
     let hardDone = 0;
     const hardDue = [];
-    for (const sheet of state.sheets) {
+    for (const sheet of scopedSheets) {
       for (const question of sheet.questions) {
         const record = state.progress[question.id];
         if (!record || !record.isHard) continue;
@@ -4146,7 +4339,7 @@
     const left = Math.max(0, today.totalTarget - today.totalDone);
     const nowOffset = (dayIndex + 6) % 7;
 
-    const weekHtml = REVISION_PLAN.map((entry) => {
+    const weekHtml = revisionPlanForSubject().map((entry) => {
       const offset = (entry.day + 6) % 7;
       const isToday = entry.day === dayIndex;
       const classes = ["rev-day"];
@@ -4530,7 +4723,7 @@
     if (!q) return [];
     const seen = new Map();
     const out = [];
-    for (const sheet of state.sheets) {
+    for (const sheet of activeSubjectSheets()) {
       const chapterName = sheet.chapterName || "";
       const subject = sheet.subject || "";
       if (!homeChapterMatches(chapterName, q)) continue;
@@ -4655,6 +4848,36 @@
     scrollHomeTo(".rev-card");
   }
 
+  function renderSubjectEmpty(subjectName, view) {
+    if (subjectName !== "English") {
+      const kind = view === "pyq" ? "PYQ " : "";
+      return `<p class="home-pyq-empty">No ${esc(subjectName)} ${kind}sheets yet. Import a Sheet JSON with "subject": "${esc(subjectName)}".</p>`;
+    }
+    const viewNote = view === "pyq"
+      ? "PYQ sheets use \"sheetType\": \"pyq\" and a \"year\" on each question."
+      : "Each class or practice set becomes a sheet under its chapter.";
+    const sample = [
+      "{",
+      "  \"subject\": \"English\",",
+      "  \"chapterId\": \"error-spotting\",",
+      "  \"chapterName\": \"Error Spotting\",",
+      "  \"sheetId\": \"eng-error-class-01\",",
+      "  \"sheetName\": \"Class 01\",",
+      "  \"sheetType\": \"pyq\",",
+      "  \"questions\": [ ... ]",
+      "}",
+    ].join("\n");
+    return `<section class="home-subject-empty" aria-label="English section setup">
+      <div class="home-kicker">English Section</div>
+      <h2 class="home-subject-empty-title">English is ready for your QEng PYQ batch.</h2>
+      <p class="home-subject-empty-text">Import class-wise sheets with <code>"subject": "English"</code>. ${esc(viewNote)} English chapters stay separate from Maths, with their own progress, search, revision plan and PYQ view.</p>
+      <div class="home-subject-topics" aria-label="Supported English chapters">
+        ${ENGLISH_TOPICS.map((topic) => `<span class="home-subject-topic">${esc(topic)}</span>`).join("")}
+      </div>
+      <pre class="home-subject-sample">${esc(sample)}</pre>
+    </section>`;
+  }
+
   function renderHome() {
     if (state.sheets.length === 0) {
       els.arenaInner.innerHTML = `
@@ -4670,33 +4893,40 @@
       return;
     }
 
+    const subjectName = activeSubject();
+    const scopedSheets = activeSubjectSheets();
+    const scopedEmpty = scopedSheets.length === 0;
     const chapterKeys = new Set();
-    for (const sheet of state.sheets) chapterKeys.add(chapterKeyFor(sheet.subject, sheet.chapterId));
-    const allStats = computeStats(state.sheets.flatMap((sheet) => sheet.questions));
+    for (const sheet of scopedSheets) chapterKeys.add(chapterKeyFor(sheet.subject, sheet.chapterId));
+    const allStats = computeStats(scopedSheets.flatMap((sheet) => sheet.questions));
     const chapterCount = chapterKeys.size;
-    const sheetCount = state.sheets.length;
+    const sheetCount = scopedSheets.length;
     const questionCount = allStats.total;
     const answeredCount = allStats.answered;
 
     const homeQuery = String(state.homeSearch || "").trim().toLowerCase();
     const filteredSheets = homeQuery
-      ? state.sheets.filter((sheet) => homeSearchMatches(sheet, homeQuery))
-      : state.sheets;
+      ? scopedSheets.filter((sheet) => homeSearchMatches(sheet, homeQuery))
+      : scopedSheets;
     const split = splitHierarchy(filteredSheets);
     const view = state.sheetView === "pyq" ? "pyq" : "sheets";
     const viewCounts = sheetViewCounts();
     const regularHtml = renderHomeHierarchy(split.regular);
     const pyqSheetCount = viewCounts.pyq;
-    const pyqQuestionCount = state.sheets.filter(isPyqSheet).reduce((sum, sheet) => sum + sheet.questions.length, 0);
-    const sheetsHtml = regularHtml || (homeQuery
-      ? '<p class="home-pyq-empty">No chapters match your search.</p>'
-      : '<p class="home-pyq-empty">No practice sheets yet. Import a Sheet JSON file from the sidebar.</p>');
+    const pyqQuestionCount = scopedSheets.filter(isPyqSheet).reduce((sum, sheet) => sum + sheet.questions.length, 0);
+    const sheetsHtml = scopedEmpty
+      ? renderSubjectEmpty(subjectName, "sheets")
+      : regularHtml || (homeQuery
+        ? '<p class="home-pyq-empty">No chapters match your search.</p>'
+        : `<p class="home-pyq-empty">No ${esc(subjectName)} practice sheets yet. Import a Sheet JSON file from the sidebar.</p>`);
     const pyqEmpty = homeQuery
       ? '<p class="home-pyq-empty">No PYQ chapters match your search.</p>'
-      : '<p class="home-pyq-empty">No PYQ sheets yet. Import a sheet JSON with "sheetType": "pyq" and add a "year" to each question.</p>';
-    const pyqHtml = split.pyq.length > 0
-      ? renderHomeHierarchy(split.pyq)
-      : pyqEmpty;
+      : `<p class="home-pyq-empty">No ${esc(subjectName)} PYQ sheets yet. Import a sheet JSON with "subject": "${esc(subjectName)}", "sheetType": "pyq" and a "year" on each question.</p>`;
+    const pyqHtml = scopedEmpty
+      ? renderSubjectEmpty(subjectName, "pyq")
+      : split.pyq.length > 0
+        ? renderHomeHierarchy(split.pyq)
+        : pyqEmpty;
     const bodyHtml = view === "pyq"
       ? `<section class="home-pyq" aria-label="Previous Year Questions">
           <header class="home-pyq-head">
@@ -4743,7 +4973,7 @@
             </div>
             <div class="home-search${state.homeSearchFocused && homeQuery ? " is-open" : ""}">
               <svg class="home-search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-              <input type="search" class="home-search-input" data-home-search placeholder="Search chapters…" value="${esc(state.homeSearch)}" aria-label="Search chapters" autocomplete="off" aria-autocomplete="list" aria-controls="homeSuggestList" aria-expanded="${state.homeSearchFocused && Boolean(homeQuery)}">
+              <input type="search" class="home-search-input" data-home-search placeholder="Search ${esc(subjectName)} chapters…" value="${esc(state.homeSearch)}" aria-label="Search chapters" autocomplete="off" aria-autocomplete="list" aria-controls="homeSuggestList" aria-expanded="${state.homeSearchFocused && Boolean(homeQuery)}">
               <div class="home-suggest" id="homeSuggestList" role="listbox" aria-label="Chapter suggestions">
                 ${suggestionsHtml}
               </div>
@@ -4757,9 +4987,12 @@
             <div class="home-stat"><span class="home-stat-num">${questionCount - answeredCount}</span><span class="home-stat-label">Left</span></div>
           </div>
         </header>
-        ${renderRevisionCard()}
+        ${scopedEmpty ? "" : renderRevisionCard()}
         ${renderHomeAuth()}
-        <div class="home-view-bar">${renderViewToggle("home", viewCounts)}</div>
+        <div class="home-view-bar">
+          ${renderSubjectToggle("home")}
+          ${renderViewToggle("home", viewCounts)}
+        </div>
         ${bodyHtml}
         ${renderSiteFooter()}
       </div>`;
@@ -5112,6 +5345,13 @@
     const target = eventElement(event);
     if (!target) return;
 
+    const subjectToggle = target.closest("[data-subject-toggle]");
+    if (subjectToggle && els.chapterList.contains(subjectToggle)) {
+      if (event.detail > 0) subjectToggle.blur();
+      setSubject(subjectToggle.getAttribute("data-subject-toggle"));
+      return;
+    }
+
     const viewToggle = target.closest("[data-view-toggle]");
     if (viewToggle && els.chapterList.contains(viewToggle)) {
       if (event.detail > 0) viewToggle.blur();
@@ -5175,6 +5415,13 @@
     if (footerLink && els.arenaInner.contains(footerLink)) {
       if (event.detail > 0) footerLink.blur();
       handleFooterLink(footerLink.getAttribute("data-footer-link"));
+      return;
+    }
+
+    const subjectToggle = target.closest("[data-subject-toggle]");
+    if (subjectToggle && els.arenaInner.contains(subjectToggle)) {
+      if (event.detail > 0) subjectToggle.blur();
+      setSubject(subjectToggle.getAttribute("data-subject-toggle"));
       return;
     }
 
@@ -5595,6 +5842,7 @@
     sheetCode = loadSheetCode();
     state.customSheets = loadCustomSheets();
     setSheets(mergeSheets(getBaseSheets(), state.customSheets));
+    state.subject = initialSubject(settings.subject);
     state.progress = loadProgress();
     state.revisionHistory = loadRevisionHistory();
     state.revisionPending = loadRevisionPending();

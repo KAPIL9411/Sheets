@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "SheetsPractice — SSC Maths Sheet Practice",
+  "name": "SheetsPractice — SSC Maths & English Practice",
   "short_name": "SheetsPractice",
-  "description": "A quiet, keyboard-first workspace for SSC Maths sheet practice.",
+  "description": "A quiet, keyboard-first workspace for SSC Maths and English sheet practice.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
