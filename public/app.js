@@ -881,6 +881,10 @@
     return pyqViewEnabled() && state.sheetView === "pyq" ? "pyq" : "sheets";
   }
 
+  function revisionEnabled() {
+    return canonicalSubject(activeSubject()) !== "English";
+  }
+
   function getSheetYears(sheet) {
     const labels = Array.from(new Set(sheet.questions.map((question) => (question.year || "").trim()).filter(Boolean)));
     if (labels.length === 0) return "";
@@ -2700,6 +2704,7 @@
   }
 
   function syncChapterRevisionSheets() {
+    if (!revisionEnabled()) return;
     const cr = state.chapterRev;
     const user = state.auth.user;
     const userId = user ? user.id : "";
@@ -2710,6 +2715,7 @@
   }
 
   function renderChapterRevision(chapter) {
+    if (!revisionEnabled()) return "";
     const qr = state.chapterRev.qr;
     if (!state.auth.user) {
       return `<div class="chap-rev chap-rev--guest" aria-label="${esc(chapter.name)} revision sheet">
@@ -4344,6 +4350,7 @@
   }
 
   function renderRevisionCard() {
+    if (!revisionEnabled()) return "";
     const now = new Date();
     const todayKey = localDateKey(now);
     const dayIndex = now.getDay();
@@ -4451,6 +4458,7 @@
   }
 
   function activeRevision() {
+    if (!revisionEnabled()) return null;
     const rev = state.revision;
     if (!rev || !rev.active) return null;
     if (rev.dateKey !== localDateKey(new Date())) return null;
@@ -4816,7 +4824,7 @@
     return `<footer class="site-footer" aria-label="Site footer">
       <div class="site-footer-links">
         <button type="button" class="site-footer-link" data-footer-link="sheets">Practice sheets</button>
-        <button type="button" class="site-footer-link" data-footer-link="revision">Daily Revision</button>
+        ${revisionEnabled() ? `<button type="button" class="site-footer-link" data-footer-link="revision">Daily Revision</button>` : ""}
         ${pyqViewEnabled() ? `<button type="button" class="site-footer-link" data-footer-link="pyq">PYQ <svg class="site-footer-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></button>` : ""}
       </div>
       <div class="site-footer-brand" aria-hidden="true">sheetspractice</div>
@@ -4859,6 +4867,7 @@
       scrollHomeTo(".home-view-bar");
       return;
     }
+    if (!revisionEnabled()) return;
     scrollHomeTo(".rev-card");
   }
 
@@ -4882,7 +4891,7 @@
     return `<section class="home-subject-empty" aria-label="English section setup">
       <div class="home-kicker">English Section</div>
       <h2 class="home-subject-empty-title">English is ready for your QEng PYQ batch.</h2>
-      <p class="home-subject-empty-text">Import class-wise sheets with <code>"subject": "English"</code>. ${esc(viewNote)} English chapters stay separate from Maths, with their own progress, search and revision plan.</p>
+      <p class="home-subject-empty-text">Import class-wise sheets with <code>"subject": "English"</code>. ${esc(viewNote)} English chapters stay separate from Maths, with their own progress and search.</p>
       <div class="home-subject-topics" aria-label="Supported English chapters">
         ${ENGLISH_TOPICS.map((topic) => `<span class="home-subject-topic">${esc(topic)}</span>`).join("")}
       </div>
