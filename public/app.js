@@ -8,6 +8,7 @@
   const STORAGE = {
     progress: "ssc-progress-v1",
     customSheets: "ssc-custom-sheets-v1",
+    rules: "ssc-eng-rules-v1",
     sheetsPending: "ssc-sheets-pending-v1",
     settings: "ssc-settings-v1",
     queue: "ssc-sync-queue-v1",
@@ -201,6 +202,8 @@
   const AUTO_SYNC_DELAY = 12000;
   const SYNC_BATCH_SIZE = 100;
   const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
+  const RULES_SHEET_ID = "eng-nb-120-rules";
+  const RULES_CHAPTER_ID = "nb-120-rules";
   const MAX_QUESTIONS = 500;
   const MAX_TIME_SEC = 86400;
   const CLIENT_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
@@ -238,6 +241,7 @@
     homeBtn: $("homeBtn"),
     importBtn: $("importBtn"),
     importFile: $("importFile"),
+    rulesFile: $("rulesFile"),
     codeDialog: $("codeDialog"),
     codeForm: $("codeForm"),
     codeTitle: $("codeDialogTitle"),
@@ -282,6 +286,8 @@
     sheets: [],
     hierarchy: [],
     customSheets: [],
+    rules: [],
+    ruleRun: { active: false, queue: [], index: 0, revealed: false },
     progress: Object.create(null),
     activeSheetId: null,
     activeQuestionId: null,
@@ -712,6 +718,477 @@
     for (const sheet of base) byId.set(sheet.sheetId, sheet);
     for (const sheet of custom) byId.set(sheet.sheetId, sheet);
     return Array.from(byId.values());
+  }
+
+  // ── Nimisha Bansal 120 Rules (English) ─────────────────────────────────
+
+  function compareRules(a, b) {
+    return a.ruleNumber - b.ruleNumber || a.id.localeCompare(b.id);
+  }
+
+  function normalizeRule(raw, index) {
+    const where = `Rule ${index + 1}`;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error(`${where} must be an object.`);
+    const id = requireText(raw.id, `rules[${index}].id`, 120);
+    if (["__proto__", "constructor", "prototype"].includes(id)) throw new Error(`${where} uses a reserved id.`);
+    const rawNumber = raw.rule_number !== undefined ? raw.rule_number : raw.ruleNumber;
+    const ruleNumber = Number(rawNumber);
+    if (!Number.isInteger(ruleNumber) || ruleNumber < 1 || ruleNumber > 999) {
+      throw new Error(`${where} ("${id}") needs a rule_number from 1 to 999.`);
+    }
+    const topic = optionalText(raw.topic, `rules[${index}].topic`, 300) || `Rule ${ruleNumber}`;
+    const rawType = optionalText(raw.type, `rules[${index}].type`, 60).toLowerCase().replace(/[\s-]+/g, "_");
+    const question = requireText(raw.question, `rules[${index}].question`, 6000);
+    const incorrectSentence = optionalText(
+      raw.incorrect_sentence !== undefined ? raw.incorrect_sentence : raw.incorrectSentence,
+      `rules[${index}].incorrect_sentence`,
+      3000
+    );
+    const correctSentence = optionalText(
+      raw.correct_sentence !== undefined ? raw.correct_sentence : raw.correctSentence,
+      `rules[${index}].correct_sentence`,
+      3000
+    );
+    const solution = optionalText(raw.solution, `rules[${index}].solution`, 8000);
+    if (!incorrectSentence && !correctSentence && !solution) {
+      throw new Error(`${where} ("${id}") needs incorrect_sentence, correct_sentence or solution.`);
+    }
+    return {
+      id,
+      ruleNumber,
+      topic,
+      type: rawType || "error_spotting",
+      question,
+      incorrectSentence,
+      correctSentence,
+      solution,
+    };
+  }
+
+  function parseRulesPayload(parsed) {
+    let list;
+    if (Array.isArray(parsed)) list = parsed;
+    else if (parsed && typeof parsed === "object" && Array.isArray(parsed.rules)) list = parsed.rules;
+    else if (parsed && typeof parsed === "object") list = [parsed];
+    else throw new Error("Rules JSON must be a rule object or a list of rules.");
+    if (list.length === 0) throw new Error("The file has no rules.");
+    if (list.length > 500) throw new Error("A rules file can contain at most 500 rules.");
+    const seen = new Set();
+    return list.map((item, index) => {
+      const rule = normalizeRule(item, index);
+      if (seen.has(rule.id)) throw new Error(`Rule id "${rule.id}" is repeated in this file.`);
+      seen.add(rule.id);
+      return rule;
+    });
+  }
+
+  function looksLikeRulesPayload(parsed) {
+    const hasRuleFields = (item) => Boolean(
+      item && typeof item === "object" && !Array.isArray(item) &&
+      ("rule_number" in item || "ruleNumber" in item || "incorrect_sentence" in item || "correct_sentence" in item)
+    );
+    if (Array.isArray(parsed)) return parsed.some(hasRuleFields);
+    if (parsed && typeof parsed === "object") {
+      if (Array.isArray(parsed.rules)) return true;
+      return hasRuleFields(parsed);
+    }
+    return false;
+  }
+
+  function loadRules() {
+    const raw = readJSON(STORAGE.rules, []);
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    for (const item of raw) {
+      try {
+        out.push(normalizeRule(item, out.length));
+      } catch (error) {
+        console.warn("Skipped a saved rule:", error.message);
+      }
+    }
+    return out.sort(compareRules);
+  }
+
+  function saveRules(list) {
+    return writeJSON(STORAGE.rules, list);
+  }
+
+  function ruleById(ruleId) {
+    return state.rules.find((rule) => rule.id === ruleId) || null;
+  }
+
+  function ruleStatus(rule) {
+    const record = rule ? state.progress[rule.id] : null;
+    return record && (record.status === "right" || record.status === "wrong") ? record.status : "unsolved";
+  }
+
+  function ruleCounts() {
+    let right = 0;
+    let wrong = 0;
+    for (const rule of state.rules) {
+      const status = ruleStatus(rule);
+      if (status === "right") right += 1;
+      else if (status === "wrong") wrong += 1;
+    }
+    const total = state.rules.length;
+    return { total, right, wrong, revised: right + wrong, left: total - right - wrong };
+  }
+
+  function ruleTypeLabel(type) {
+    const text = String(type || "").replace(/[_-]+/g, " ").trim();
+    return text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
+  }
+
+  function setRuleStatus(rule, status) {
+    if (!rule) return;
+    const existing = state.progress[rule.id];
+    const now = nowIso();
+    const rated = status === "right" || status === "wrong";
+    const base = existing || {
+      sheetId: RULES_SHEET_ID,
+      chapterId: RULES_CHAPTER_ID,
+      status: "unsolved",
+      selectedOption: null,
+      isHard: false,
+      isBookmarked: false,
+      timeSpentSec: 0,
+      attempts: 0,
+      lastAttemptedAt: null,
+      updatedAt: now,
+      userNote: "",
+    };
+    state.progress[rule.id] = Object.assign({}, base, {
+      sheetId: RULES_SHEET_ID,
+      chapterId: RULES_CHAPTER_ID,
+      status: rated ? status : "unsolved",
+      selectedOption: status === "right" ? 0 : status === "wrong" ? 1 : null,
+      attempts: rated ? (base.attempts || 0) + 1 : base.attempts || 0,
+      lastAttemptedAt: rated ? now : base.lastAttemptedAt || null,
+      updatedAt: now,
+    });
+    saveProgress();
+    enqueueChange(rule.id);
+    noteQueueActivity();
+    scheduleAutoSync();
+  }
+
+  function importRulesPayload(parsed) {
+    const incoming = parseRulesPayload(parsed);
+    const byId = new Map(state.rules.map((rule) => [rule.id, rule]));
+    let added = 0;
+    let updated = 0;
+    for (const rule of incoming) {
+      if (byId.has(rule.id)) updated += 1;
+      else added += 1;
+      byId.set(rule.id, rule);
+    }
+    const next = Array.from(byId.values()).sort(compareRules);
+    if (!saveRules(next)) throw new Error("Could not save rules in this browser. Storage may be full.");
+    state.rules = next;
+    exitRuleRun();
+    exitRevision();
+    state.practicing = false;
+    state.activeSheetId = null;
+    state.activeQuestionId = null;
+    state.topic = "All";
+    state.status = "all";
+    state.noteOpen = false;
+    state.subject = "English";
+    state.homeSearch = "";
+    state.homeSearchFocused = false;
+    state.homeSuggestIndex = -1;
+    saveSettings();
+    renderAll({ scrollTop: true });
+    closeDrawers({ restoreFocus: false });
+    const message = `Rules saved: ${added} added${updated ? `, ${updated} updated` : ""}. ${next.length} total.`;
+    showToast(message, 4600);
+    announce(message);
+  }
+
+  function onRulesFileSelected(event) {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = "";
+    if (!file) return;
+    if (file.size > MAX_IMPORT_BYTES) {
+      showToast("That file is larger than 2 MB. Import a smaller Rules JSON.", 4600);
+      return;
+    }
+    file.text().then((text) => {
+      let parsed;
+      try {
+        parsed = JSON.parse(text);
+      } catch (error) {
+        showToast("Import failed: the file is not valid JSON.", 4600);
+        return;
+      }
+      try {
+        importRulesPayload(parsed);
+      } catch (error) {
+        showToast(`Import failed: ${error.message || "Invalid rules JSON."}`, 5200);
+      }
+    }).catch(() => {
+      showToast("Could not read that file. Try again.", 4600);
+    });
+  }
+
+  function openRulesFilePicker() {
+    if (!els.rulesFile) return;
+    els.rulesFile.value = "";
+    els.rulesFile.click();
+  }
+
+  function rulesActive() {
+    return Boolean(state.ruleRun && state.ruleRun.active && state.rules.length > 0 && activeSubject() === "English");
+  }
+
+  function currentRule() {
+    const run = state.ruleRun;
+    if (!run || !run.active) return null;
+    return ruleById(run.queue[run.index]);
+  }
+
+  function exitRuleRun() {
+    if (!state.ruleRun || !state.ruleRun.active) return;
+    state.ruleRun = { active: false, queue: [], index: 0, revealed: false };
+  }
+
+  function startRuleRun(mode, startRuleId) {
+    if (state.rules.length === 0) {
+      showToast("Import the 120 Rules JSON first.");
+      return;
+    }
+    state.subject = "English";
+    let queue = state.rules.slice().sort(compareRules);
+    if (mode === "weak") queue = queue.filter((rule) => ruleStatus(rule) === "wrong");
+    if (queue.length === 0) {
+      showToast("No weak rules yet. Mark rules as Need revision first.");
+      return;
+    }
+    let index = startRuleId ? queue.findIndex((rule) => rule.id === startRuleId) : 0;
+    if (index < 0) index = 0;
+    exitRevision();
+    state.practicing = false;
+    state.activeSheetId = null;
+    state.activeQuestionId = null;
+    state.topic = "All";
+    state.status = "all";
+    state.noteOpen = false;
+    state.ruleRun = { active: true, queue: queue.map((rule) => rule.id), index, revealed: false };
+    saveSettings();
+    renderAll({ scrollTop: true });
+    closeDrawers({ restoreFocus: false });
+    announce(`Rules revision started with ${queue.length} rules.`);
+  }
+
+  function openRuleAt(index) {
+    const run = state.ruleRun;
+    if (!run || !run.active || index < 0 || index >= run.queue.length) return;
+    run.index = index;
+    run.revealed = false;
+    renderAll({ scrollTop: true });
+  }
+
+  function stepRuleRun(direction) {
+    const run = state.ruleRun;
+    if (!run || !run.active) return;
+    openRuleAt(run.index + direction);
+  }
+
+  function toggleRuleAnswer(force) {
+    const run = state.ruleRun;
+    if (!run || !run.active) return;
+    run.revealed = typeof force === "boolean" ? force : !run.revealed;
+    renderAll();
+  }
+
+  function rateRule(status) {
+    const run = state.ruleRun;
+    if (!run || !run.active) return;
+    if (status !== "right" && status !== "wrong") return;
+    const rule = currentRule();
+    if (!rule) return;
+    if (!run.revealed) {
+      run.revealed = true;
+      renderAll();
+      return;
+    }
+    setRuleStatus(rule, status);
+    const wasLast = run.index >= run.queue.length - 1;
+    if (!wasLast) {
+      run.index += 1;
+      run.revealed = false;
+      renderAll({ scrollTop: true });
+    } else {
+      renderAll();
+    }
+    const label = status === "right" ? "got it right" : "need revision";
+    announce(`Rule ${rule.ruleNumber} marked ${label}.`);
+    if (wasLast) showToast(`Last rule in this session marked ${label}.`);
+  }
+
+  function renderRulesPanel() {
+    const rules = state.rules;
+    const counts = ruleCounts();
+    const pct = counts.total ? Math.round((counts.revised / counts.total) * 100) : 0;
+    const sample = [
+      "{",
+      '  "id": "nb-120-r001",',
+      '  "rule_number": 1,',
+      '  "topic": "Difference between \'Each\' and \'Every\'",',
+      '  "type": "error_spotting",',
+      '  "question": "Identify the error in the sentence: ...",',
+      '  "incorrect_sentence": "...",',
+      '  "correct_sentence": "...",',
+      '  "solution": "..."',
+      "}",
+    ].join("\n");
+    const chips = rules.map((rule) => {
+      const status = ruleStatus(rule);
+      const label = status === "right" ? "Got it right" : status === "wrong" ? "Need revision" : "Not revised yet";
+      return `<button type="button" class="nb-cell is-${status}" data-rule-open="${esc(rule.id)}" aria-label="${esc(`Rule ${rule.ruleNumber}: ${rule.topic}, ${label}`)}" title="${esc(`Rule ${rule.ruleNumber}: ${rule.topic}`)}">${rule.ruleNumber}</button>`;
+    }).join("");
+    const listHtml = rules.length
+      ? `<div class="nb-grid" role="group" aria-label="All rules">${chips}</div>
+        <div class="palette-legend nb-legend" aria-hidden="true">
+          <span><i class="legend-swatch legend-right"></i>Got it right</span>
+          <span><i class="legend-swatch legend-wrong"></i>Need revision</span>
+          <span><i class="legend-swatch legend-current"></i>Click a rule number to revise it</span>
+        </div>`
+      : `<div class="nb-empty">
+          <span class="nb-empty-title">No rules uploaded yet</span>
+          <p class="nb-empty-text">Upload your Nimisha Bansal 120 Rules JSON. One rule object or a list of rules both work. Rules stay saved in this browser, and your revision marks sync with Google when you sign in.</p>
+          <pre class="nb-sample">${esc(sample)}</pre>
+        </div>`;
+    return `<section class="nb-rules" aria-label="Nimisha Bansal 120 Rules">
+      <header class="nb-head">
+        <div class="nb-head-main">
+          <div class="home-kicker">English · Grammar Revision</div>
+          <h2 class="nb-title">Nimisha Bansal 120 Rules</h2>
+          <p class="nb-sub">${counts.total
+            ? `${counts.total} ${counts.total === 1 ? "rule" : "rules"} uploaded · ${counts.left} not revised · ${counts.wrong} need revision · ${counts.right} got it right`
+            : "Upload the 120 Rules sheet and revise each rule: read the question, reveal the correct sentence and solution, then mark it right or for revision."}</p>
+        </div>
+        <div class="nb-actions">
+          <button type="button" class="nb-btn" data-rules-import>Import Rules JSON</button>
+          ${counts.total ? `<button type="button" class="nb-btn nb-btn--primary" data-rules-start="all">Revise All</button>` : ""}
+          ${counts.total ? `<button type="button" class="nb-btn" data-rules-start="weak"${counts.wrong ? "" : " disabled"}>Revise Weak${counts.wrong ? ` (${counts.wrong})` : ""}</button>` : ""}
+        </div>
+      </header>
+      ${counts.total ? `<div class="nb-progress" role="img" aria-label="${counts.revised} of ${counts.total} rules revised">
+        <div class="nb-progress-track"><span class="nb-progress-fill" style="width:${pct}%"></span></div>
+        <span class="nb-progress-label">${pct}% revised</span>
+      </div>` : ""}
+      ${listHtml}
+    </section>`;
+  }
+
+  function renderRulePractice() {
+    const run = state.ruleRun;
+    const rule = currentRule();
+    if (!run || !run.active || !rule) {
+      exitRuleRun();
+      renderHome();
+      return;
+    }
+    const total = run.queue.length;
+    const pos = run.index + 1;
+    const status = ruleStatus(rule);
+    const statusText = status === "right" ? "Got it right" : status === "wrong" ? "Need revision" : "";
+    const typeLabel = ruleTypeLabel(rule.type);
+    const sentence = (kind, text) => {
+      if (!text) return "";
+      return `<div class="rule-sentence rule-sentence--${kind}">
+        <span class="rule-sentence-tag">${kind === "wrong" ? "Incorrect" : "Correct"}</span>
+        <p class="rule-sentence-text">${renderRich(text)}</p>
+      </div>`;
+    };
+    const answerHtml = run.revealed
+      ? `<div class="rule-answer">
+          ${sentence("wrong", rule.incorrectSentence)}
+          ${sentence("right", rule.correctSentence)}
+          ${rule.solution ? `<div class="solution-panel rule-solution">
+            <div class="solution-head"><span class="solution-label">Solution</span></div>
+            <div class="solution-content">${renderRich(rule.solution)}</div>
+          </div>` : ""}
+        </div>
+        <div class="rule-rate" role="group" aria-label="Rate this rule">
+          <button type="button" class="rule-rate-btn rule-rate-btn--wrong" data-rule-rate="wrong"><span>Need revision</span><kbd aria-hidden="true">1</kbd></button>
+          <button type="button" class="rule-rate-btn rule-rate-btn--right" data-rule-rate="right"><span>Got it right</span><kbd aria-hidden="true">2</kbd></button>
+        </div>
+        ${statusText ? `<p class="rule-marked">Last marked: <strong>${statusText}</strong>. Press Next to move on, or Reset to clear.</p>` : ""}`
+      : `<p class="rule-hint">Read the question and think of the correct sentence. Press Show Answer when you are ready.</p>`;
+
+    els.arenaInner.innerHTML = `
+      <header class="q-head">
+        <div class="q-head-left">
+          <div class="q-number"><span class="q-number-main">Rule ${rule.ruleNumber}</span><span class="q-number-of">${pos} of ${total}</span></div>
+          ${typeLabel ? `<span class="q-topic">${esc(typeLabel)}</span>` : ""}
+        </div>
+        <div class="q-tools">
+          <div class="font-size-toggle" role="group" aria-label="Reading text size">
+            <button type="button" class="font-btn" data-action="font-dec" aria-label="Decrease text size" title="Smaller text"${state.fontScaleIndex <= 0 ? " disabled" : ""}>A−</button>
+            <button type="button" class="font-btn font-btn--value" data-action="font-reset" aria-label="Reset text size to 100%" title="Reset text size"><span data-font-size-label>${Math.round(FONT_SCALES[state.fontScaleIndex] * 100)}%</span></button>
+            <button type="button" class="font-btn" data-action="font-inc" aria-label="Increase text size" title="Larger text"${state.fontScaleIndex >= FONT_SCALES.length - 1 ? " disabled" : ""}>A+</button>
+          </div>
+        </div>
+      </header>
+      <article class="q-body rule-card">
+        <h2 class="rule-topic-title">${esc(rule.topic)}</h2>
+        <div class="q-text rule-question">${renderRich(rule.question)}</div>
+      </article>
+      <section class="solution-box rule-reveal" aria-label="Answer">
+        <button type="button" class="solution-toggle${run.revealed ? " is-open" : ""}" data-action="toggle-note" aria-expanded="${run.revealed}" aria-controls="ruleAnswerPanel" aria-keyshortcuts="S" title="${run.revealed ? "Hide answer (S)" : "Show answer (S)"}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.6 1 1.5 1 2.5h6c0-1 .3-1.9 1-2.5A6 6 0 0 0 12 3Z"/></svg>
+          <span>${run.revealed ? "Hide Answer" : "Show Answer"}</span>
+          <kbd aria-hidden="true">S</kbd>
+        </button>
+        <div class="rule-answer-panel" id="ruleAnswerPanel"${run.revealed ? "" : " hidden"}>${answerHtml}</div>
+      </section>`;
+  }
+
+  function renderRuleRight() {
+    const run = state.ruleRun;
+    const counts = ruleCounts();
+    let sessionDone = 0;
+    for (const id of run.queue) {
+      const item = ruleById(id);
+      if (item && ruleStatus(item) !== "unsolved") sessionDone += 1;
+    }
+    const sessionPct = run.queue.length ? Math.round((sessionDone / run.queue.length) * 100) : 0;
+    els.rightSheetName.textContent = "Nimisha Bansal 120 Rules";
+    els.progressCard.innerHTML = `
+      <div class="progress-top">
+        <div class="progress-big" role="img" aria-label="${counts.revised} of ${counts.total} rules revised">
+          <span class="progress-big-num">${counts.revised}</span>
+          <span class="progress-big-den">/ ${counts.total}</span>
+        </div>
+        <div class="progress-caption">
+          <span class="progress-caption-label">revised</span>
+          <span class="progress-caption-pct">${counts.total ? Math.round((counts.revised / counts.total) * 100) : 0}%</span>
+        </div>
+      </div>
+      <div class="accuracy-row">
+        <span class="accuracy-label">Session</span>
+        <span class="accuracy-value">${sessionDone} / ${run.queue.length}</span>
+      </div>
+      <div class="accuracy-bar" aria-hidden="true"><div class="accuracy-fill" style="width:${sessionPct}%"></div></div>
+      <div class="breakdown">
+        <div class="stat"><span class="stat-label">Right</span><span class="stat-value stat-value--right">${counts.right}</span></div>
+        <div class="stat"><span class="stat-label">Weak</span><span class="stat-value stat-value--wrong">${counts.wrong}</span></div>
+        <div class="stat"><span class="stat-label">Left</span><span class="stat-value">${counts.left}</span></div>
+        <div class="stat"><span class="stat-label">In session</span><span class="stat-value">${run.queue.length}</span></div>
+      </div>`;
+    els.paletteMeta.textContent = `${run.index + 1} of ${run.queue.length}`;
+    els.paletteGrid.innerHTML = run.queue.map((id, index) => {
+      const item = ruleById(id);
+      if (!item) return "";
+      const status = ruleStatus(item);
+      const current = index === run.index;
+      const classes = ["palette-cell", `is-${status}`];
+      if (current) classes.push("is-current");
+      const label = status === "right" ? "Got it right" : status === "wrong" ? "Need revision" : "Not revised";
+      return `<button type="button" class="${classes.join(" ")}" data-rule-jump="${index}"${current ? ' aria-current="true"' : ""} aria-label="${esc(`Rule ${item.ruleNumber}, ${label}`)}" title="${esc(`Rule ${item.ruleNumber}: ${item.topic}`)}">${item.ruleNumber}</button>`;
+    }).join("");
   }
 
   // ── Progress records ───────────────────────────────────────────────────
@@ -2076,6 +2553,10 @@
   }
 
   function navigate(direction) {
+    if (rulesActive()) {
+      stepRuleRun(direction);
+      return;
+    }
     const rev = activeRevision();
     if (rev) {
       stepRevision(direction);
@@ -2105,6 +2586,7 @@
     const sheet = getSheet(sheetId);
     if (!sheet) return;
     exitRevision();
+    exitRuleRun();
     const changed = !state.practicing || sheetId !== state.activeSheetId;
     if (changed) queueCurrentTime();
     state.practicing = true;
@@ -2175,6 +2657,7 @@
     const sheet = getActiveSheet();
     if (!sheet || !sheet.questions.some((question) => question.id === questionId)) return;
     exitRevision();
+    exitRuleRun();
     if (mobileQuery.matches) closeDrawers({ restoreFocus: false });
     if (questionId === state.activeQuestionId) return;
     setActiveQuestion(questionId, { scrollTop: true });
@@ -2227,6 +2710,10 @@
   }
 
   function toggleNote(force) {
+    if (rulesActive()) {
+      toggleRuleAnswer(force);
+      return;
+    }
     const question = getActiveQuestion();
     if (!question) return;
     state.noteOpen = typeof force === "boolean" ? force : !state.noteOpen;
@@ -2973,6 +3460,14 @@
   }
 
   function resetCurrent() {
+    if (rulesActive()) {
+      const rule = currentRule();
+      if (!rule) return;
+      setRuleStatus(rule, "unsolved");
+      renderAll();
+      announce(`Rule ${rule.ruleNumber} reset.`);
+      return;
+    }
     const question = getActiveQuestion();
     if (!question) return;
     ensureProgress(question.id);
@@ -3722,6 +4217,10 @@
     }
 
     try {
+      if (looksLikeRulesPayload(parsed)) {
+        importRulesPayload(parsed);
+        return;
+      }
       if (Array.isArray(parsed)) throw new Error("Sheet JSON must be a single sheet object, not a list.");
       const imported = validateImport(parsed, mergeSheets(getBaseSheets(), state.customSheets));
       const existing = getSheet(imported.sheetId);
@@ -3851,9 +4350,10 @@
 
   function setSubject(name) {
     const next = canonicalSubject(name);
-    if (next === activeSubject()) return;
-    if (state.practicing) {
+    if (next === activeSubject() && !rulesActive()) return;
+    if (state.practicing || rulesActive()) {
       exitRevision();
+      exitRuleRun();
       queueCurrentTime();
       state.practicing = false;
       state.activeSheetId = null;
@@ -3936,6 +4436,17 @@
   // ── Rendering: breadcrumb, mobile bar, progress ────────────────────────
 
   function renderBreadcrumb() {
+    if (rulesActive()) {
+      const run = state.ruleRun;
+      const rule = currentRule();
+      const sep = '<svg class="breadcrumb-sep" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+      els.breadcrumb.innerHTML = [
+        '<span class="breadcrumb-seg">120 Rules</span>',
+        sep,
+        `<span class="breadcrumb-seg breadcrumb-seg--current">${rule ? `Rule ${rule.ruleNumber}` : "Rules"} · ${run.index + 1} of ${run.queue.length}</span>`,
+      ].join("");
+      return;
+    }
     const sheet = getActiveSheet();
     if (!state.practicing || !sheet) {
       els.breadcrumb.innerHTML = "";
@@ -3957,6 +4468,14 @@
   }
 
   function renderMobileBar() {
+    if (rulesActive()) {
+      const run = state.ruleRun;
+      const rule = currentRule();
+      els.mobileChapter.textContent = "120 Rules";
+      els.mobileSheet.textContent = rule ? `Rule ${rule.ruleNumber} · ${run.index + 1} of ${run.queue.length}` : "Nimisha Bansal";
+      els.mobileProgress.textContent = `${run.index + 1}/${run.queue.length}`;
+      return;
+    }
     const sheet = getActiveSheet();
     if (!sheet) {
       els.mobileChapter.textContent = "SSC CGL";
@@ -3973,6 +4492,14 @@
   }
 
   function renderTopProgress() {
+    if (rulesActive()) {
+      const run = state.ruleRun;
+      const value = run.queue.length ? Math.round(((run.index + 1) / run.queue.length) * 100) : 0;
+      els.topProgressFill.style.width = `${value}%`;
+      els.topProgress.setAttribute("aria-valuenow", String(value));
+      els.topProgress.setAttribute("aria-valuetext", `Rule ${run.index + 1} of ${run.queue.length}`);
+      return;
+    }
     const sheet = getActiveSheet();
     const stats = sheet ? computeStats(sheet.questions) : null;
     const value = stats ? stats.completion : 0;
@@ -4045,6 +4572,10 @@
   }
 
   function renderRight() {
+    if (rulesActive()) {
+      renderRuleRight();
+      return;
+    }
     renderProgressCard();
     renderPalette();
   }
@@ -4927,13 +5458,16 @@
 
   function renderHome() {
     if (state.sheets.length === 0) {
+      const emptySubject = activeSubject();
       els.arenaInner.innerHTML = `
         <div class="home">
           <div class="empty-state">
             <div class="empty-kicker">Sheet Library</div>
             <h1 class="empty-title">No sheets yet.</h1>
-            <p class="empty-text">Import a Sheet JSON file from the sidebar to start practising. Add "sheetType": "pyq" to put a sheet in the PYQ section.</p>
+            <p class="empty-text">Import a Sheet JSON file from the sidebar to start practising. Switch to English below to upload the Nimisha Bansal 120 Rules JSON.</p>
           </div>
+          <div class="home-view-bar">${renderSubjectToggle("home")}</div>
+          ${emptySubject === "English" ? renderRulesPanel() : ""}
           ${renderRevisionCard()}
           ${renderSiteFooter()}
         </div>`;
@@ -5046,6 +5580,7 @@
           ${renderSubjectToggle("home")}
           ${renderViewToggle("home", viewCounts)}
         </div>
+        ${subjectName === "English" ? renderRulesPanel() : ""}
         ${bodyHtml}
         ${renderSiteFooter()}
       </div>`;
@@ -5063,6 +5598,10 @@
   }
 
   function renderQuestion() {
+    if (rulesActive()) {
+      renderRulePractice();
+      return;
+    }
     if (!state.practicing || !getActiveSheet()) {
       renderHome();
       return;
@@ -5232,6 +5771,21 @@
   }
 
   function renderFooter() {
+    if (rulesActive()) {
+      const run = state.ruleRun;
+      els.backBtn.disabled = run.index <= 0;
+      els.nextBtn.disabled = run.index >= run.queue.length - 1;
+      els.solutionBtn.disabled = false;
+      els.resetBtn.disabled = false;
+      if (els.editSheetBtn) els.editSheetBtn.disabled = true;
+      const solutionOpen = Boolean(run.revealed);
+      els.solutionBtn.classList.toggle("is-active", solutionOpen);
+      els.solutionBtn.setAttribute("aria-expanded", String(solutionOpen));
+      const solutionLabel = els.solutionBtn.querySelector("[data-solution-label]");
+      if (solutionLabel) solutionLabel.textContent = solutionOpen ? "Hide Answer" : "Show Answer";
+      els.solutionBtn.title = solutionOpen ? "Hide answer (S)" : "Show answer (S)";
+      return;
+    }
     const question = getActiveQuestion();
     const filtered = getFilteredQuestions();
     let canNavigate = false;
@@ -5260,7 +5814,7 @@
 
   function renderAll(options = {}) {
     const previousScroll = els.arenaScroll.scrollTop;
-    els.app.classList.toggle("is-home", !state.practicing);
+    els.app.classList.toggle("is-home", !state.practicing && !rulesActive());
     renderSidebar();
     renderBreadcrumb();
     renderMobileBar();
@@ -5301,8 +5855,9 @@
   }
 
   function goHome() {
-    if (!state.practicing) return;
+    if (!state.practicing && !rulesActive()) return;
     exitRevision();
+    exitRuleRun();
     queueCurrentTime();
     state.practicing = false;
     state.activeSheetId = null;
@@ -5458,6 +6013,34 @@
       return;
     }
 
+    const rulesImport = target.closest("[data-rules-import]");
+    if (rulesImport && els.arenaInner.contains(rulesImport)) {
+      if (event.detail > 0) rulesImport.blur();
+      openRulesFilePicker();
+      return;
+    }
+
+    const rulesStart = target.closest("[data-rules-start]");
+    if (rulesStart && els.arenaInner.contains(rulesStart)) {
+      if (event.detail > 0) rulesStart.blur();
+      startRuleRun(rulesStart.getAttribute("data-rules-start"));
+      return;
+    }
+
+    const ruleOpen = target.closest("[data-rule-open]");
+    if (ruleOpen && els.arenaInner.contains(ruleOpen)) {
+      if (event.detail > 0) ruleOpen.blur();
+      startRuleRun("all", ruleOpen.getAttribute("data-rule-open"));
+      return;
+    }
+
+    const ruleRate = target.closest("[data-rule-rate]");
+    if (ruleRate && els.arenaInner.contains(ruleRate)) {
+      if (event.detail > 0) ruleRate.blur();
+      rateRule(ruleRate.getAttribute("data-rule-rate"));
+      return;
+    }
+
     const homeSuggest = target.closest("[data-home-suggest]");
     if (homeSuggest && els.arenaInner.contains(homeSuggest)) {
       selectHomeSuggestion(homeSuggest.getAttribute("data-home-suggest"), homeSuggest.getAttribute("data-home-suggest-view"));
@@ -5569,6 +6152,12 @@
   function onPaletteClick(event) {
     const target = eventElement(event);
     if (!target) return;
+    const ruleJump = target.closest("[data-rule-jump]");
+    if (ruleJump && els.paletteGrid.contains(ruleJump)) {
+      if (event.detail > 0) ruleJump.blur();
+      openRuleAt(Number(ruleJump.getAttribute("data-rule-jump")));
+      return;
+    }
     const button = target.closest("[data-question-id]");
     if (!button || !els.paletteGrid.contains(button)) return;
     // If the current cell is clicked, it is not re-rendered. Blur it so Enter
@@ -5617,6 +6206,11 @@
     }
     if (key === "1" || key === "2" || key === "3" || key === "4") {
       event.preventDefault();
+      if (rulesActive()) {
+        if (key === "1") rateRule("wrong");
+        else if (key === "2") rateRule("right");
+        return;
+      }
       selectIfUnanswered(Number(key) - 1);
       return;
     }
@@ -5710,6 +6304,7 @@
     bindClick(els.signOutBtn, signOut);
 
     els.importFile.addEventListener("change", onImportFileSelected);
+    if (els.rulesFile) els.rulesFile.addEventListener("change", onRulesFileSelected);
     els.codeForm.addEventListener("submit", onCodeFormSubmit);
     els.codeCancelBtn.addEventListener("click", () => closeCodeDialog(null));
     els.editCancelBtn.addEventListener("click", () => closeEditDialog(null));
@@ -5894,6 +6489,7 @@
     applyReadingScale();
     sheetCode = loadSheetCode();
     state.customSheets = loadCustomSheets();
+    state.rules = loadRules();
     setSheets(mergeSheets(getBaseSheets(), state.customSheets));
     state.subject = initialSubject(settings.subject);
     state.progress = loadProgress();
