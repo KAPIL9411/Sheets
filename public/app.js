@@ -4950,6 +4950,7 @@
     const sheetCount = scopedSheets.length;
     const questionCount = allStats.total;
     const answeredCount = allStats.answered;
+    const progressPct = questionCount > 0 ? Math.round((answeredCount / questionCount) * 100) : 0;
 
     const homeQuery = String(state.homeSearch || "").trim().toLowerCase();
     const filteredSheets = homeQuery
@@ -5016,7 +5017,7 @@
                 <span class="home-greeting-text">${esc(homeGreeting())}</span>
                 <span class="home-greeting-wave" aria-hidden="true">👋</span>
               </div>
-              <h1 class="home-title">What do you want to practice today?</h1>
+              <h1 class="home-title">What do you want to <span class="home-title-mark">practice</span> today?</h1>
               <p class="home-text">Pick a chapter and a sheet to begin. Your progress is saved automatically.</p>
             </div>
             <div class="home-search${state.homeSearchFocused && homeQuery ? " is-open" : ""}">
@@ -5033,6 +5034,10 @@
             <div class="home-stat"><span class="home-stat-num">${questionCount}</span><span class="home-stat-label">Questions</span></div>
             <div class="home-stat home-stat--answered"><span class="home-stat-num">${answeredCount}</span><span class="home-stat-label">Answered</span></div>
             <div class="home-stat"><span class="home-stat-num">${questionCount - answeredCount}</span><span class="home-stat-label">Left</span></div>
+          </div>
+          <div class="home-progress" role="img" aria-label="${answeredCount} of ${questionCount} questions answered">
+            <div class="home-progress-track"><span class="home-progress-fill" style="width:${progressPct}%"></span></div>
+            <span class="home-progress-label">${progressPct}% complete</span>
           </div>
         </header>
         ${scopedEmpty ? "" : renderRevisionCard()}
