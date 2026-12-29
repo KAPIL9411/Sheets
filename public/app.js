@@ -895,6 +895,10 @@
     return canonicalSubject(activeSubject()) !== "English";
   }
 
+  function qrEnabled() {
+    return canonicalSubject(activeSubject()) !== "English";
+  }
+
   function getSheetYears(sheet) {
     const labels = Array.from(new Set(sheet.questions.map((question) => (question.year || "").trim()).filter(Boolean)));
     if (labels.length === 0) return "";
@@ -2380,6 +2384,10 @@
   function renderNotePhoto() {
     const box = document.getElementById("notePhotoBox");
     if (!box) return;
+    if (!qrEnabled()) {
+      box.innerHTML = "";
+      return;
+    }
     const np = state.notePhoto;
     const question = state.practicing ? getActiveQuestion() : null;
     if (!question) {
@@ -2463,6 +2471,14 @@
 
   function syncNotePhoto() {
     const np = state.notePhoto;
+    if (!qrEnabled()) {
+      if (!np.questionId && !np.userId) {
+        stopNotePhotoTimer();
+        return;
+      }
+      resetNotePhoto("", "");
+      return;
+    }
     const question = state.practicing ? getActiveQuestion() : null;
     const user = state.auth.user;
     const activeId = question ? question.id : "";
@@ -5206,7 +5222,7 @@
       <section class="user-note-box" aria-label="Your note">
         <label class="user-note-label" for="userNoteInput">Your note</label>
         <textarea id="userNoteInput" class="user-note-input" rows="3" placeholder="Write your note for this question..." data-user-note>${esc(record && record.userNote ? record.userNote : "")}</textarea>
-        <div class="note-photo" id="notePhotoBox"></div>
+        ${qrEnabled() ? '<div class="note-photo" id="notePhotoBox"></div>' : ""}
       </section>`;
   }
 
