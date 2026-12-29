@@ -750,8 +750,25 @@
       3000
     );
     const solution = optionalText(raw.solution, `rules[${index}].solution`, 8000);
-    if (!incorrectSentence && !correctSentence && !solution) {
-      throw new Error(`${where} ("${id}") needs incorrect_sentence, correct_sentence or solution.`);
+    let options = [];
+    let answerIndex = null;
+    const rawOptions = raw.options;
+    if (rawOptions !== undefined) {
+      if (!Array.isArray(rawOptions) || rawOptions.length !== 4) {
+        throw new Error(`${where} ("${id}") needs options as a list of 4 choices.`);
+      }
+      options = rawOptions.map((option, optionIndex) =>
+        requireText(option, `rules[${index}].options[${optionIndex}]`, 1000)
+      );
+      const rawAnswer = raw.answer_index !== undefined ? raw.answer_index : raw.answerIndex;
+      answerIndex = Number(rawAnswer);
+      if (!Number.isInteger(answerIndex) || answerIndex < 0 || answerIndex > 3) {
+        throw new Error(`${where} ("${id}") needs answer_index from 0 to 3.`);
+      }
+    }
+    const isMcq = options.length === 4 && answerIndex !== null;
+    if (!isMcq && !incorrectSentence && !correctSentence && !solution) {
+      throw new Error(`${where} ("${id}") needs incorrect_sentence, correct_sentence, solution or options with answer_index.`);
     }
     return {
       id,
@@ -762,7 +779,13 @@
       incorrectSentence,
       correctSentence,
       solution,
+      options,
+      answerIndex,
     };
+  }
+
+  function isMcqRule(rule) {
+    return Boolean(rule && Array.isArray(rule.options) && rule.options.length === 4 && Number.isInteger(rule.answerIndex));
   }
 
   function parseRulesPayload(parsed) {
@@ -785,7 +808,7 @@
   function looksLikeRulesPayload(parsed) {
     const hasRuleFields = (item) => Boolean(
       item && typeof item === "object" && !Array.isArray(item) &&
-      ("rule_number" in item || "ruleNumber" in item || "incorrect_sentence" in item || "correct_sentence" in item)
+      ("rule_number" in item || "ruleNumber" in item || "incorrect_sentence" in item || "correct_sentence" in item || "options" in item || "answer_index" in item)
     );
     if (Array.isArray(parsed)) return parsed.some(hasRuleFields);
     if (parsed && typeof parsed === "object") {
@@ -795,18 +818,44 @@
     return false;
   }
 
-  function loadRules() {
-    const raw = readJSON(STORAGE.rules, []);
-    if (!Array.isArray(raw)) return [];
+  function loadBuiltInRules() {
+    const source = window.SSC_RULES && Array.isArray(window.SSC_RULES.rules) ? window.SSC_RULES.rules : [];
     const out = [];
-    for (const item of raw) {
+    for (const item of source) {
       try {
         out.push(normalizeRule(item, out.length));
+      } catch (error) {
+        console.warn("Skipped a built-in rule:", error.message);
+      }
+    }
+    return out;
+  }
+
+  function loadRules() {
+    const builtIn = loadBuiltInRules();
+    const builtInIds = new Set(builtIn.map((rule) => rule.id));
+    const raw = readJSON(STORAGE.rules, []);
+    const list = Array.isArray(raw) ? raw : [];
+    const saved = [];
+    let droppedOld = false;
+    for (const item of list) {
+      try {
+        const rule = normalizeRule(item, saved.length);
+        // An older imported copy without options is replaced by the built-in MCQ rule.
+        if (builtInIds.has(rule.id) && !isMcqRule(rule)) {
+          droppedOld = true;
+          continue;
+        }
+        saved.push(rule);
       } catch (error) {
         console.warn("Skipped a saved rule:", error.message);
       }
     }
-    return out.sort(compareRules);
+    if (droppedOld) saveRules(saved);
+    const byId = new Map();
+    for (const rule of builtIn) byId.set(rule.id, rule);
+    for (const rule of saved) byId.set(rule.id, rule);
+    return Array.from(byId.values()).sort(compareRules);
   }
 
   function saveRules(list) {
@@ -839,11 +888,14 @@
     return text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
   }
 
-  function setRuleStatus(rule, status) {
+  function setRuleStatus(rule, status, chosenIndex) {
     if (!rule) return;
     const existing = state.progress[rule.id];
     const now = nowIso();
     const rated = status === "right" || status === "wrong";
+    const selectedOption = rated
+      ? (Number.isInteger(chosenIndex) ? chosenIndex : status === "right" ? 0 : 1)
+      : null;
     const base = existing || {
       sheetId: RULES_SHEET_ID,
       chapterId: RULES_CHAPTER_ID,
@@ -861,7 +913,7 @@
       sheetId: RULES_SHEET_ID,
       chapterId: RULES_CHAPTER_ID,
       status: rated ? status : "unsolved",
-      selectedOption: status === "right" ? 0 : status === "wrong" ? 1 : null,
+      selectedOption,
       attempts: rated ? (base.attempts || 0) + 1 : base.attempts || 0,
       lastAttemptedAt: rated ? now : base.lastAttemptedAt || null,
       updatedAt: now,
@@ -1001,12 +1053,30 @@
     renderAll();
   }
 
+  function answerRule(index) {
+    const run = state.ruleRun;
+    if (!run || !run.active) return;
+    const rule = currentRule();
+    if (!rule || !isMcqRule(rule)) return;
+    if (!Number.isInteger(index) || index < 0 || index > 3) return;
+    if (ruleStatus(rule) !== "unsolved") return;
+    run.revealed = true;
+    const isRight = index === rule.answerIndex;
+    setRuleStatus(rule, isRight ? "right" : "wrong", index);
+    renderAll();
+    if (isRight) celebrateCorrectOption(index);
+    else reactWrongOption(index, rule.answerIndex);
+    announce(isRight
+      ? `Correct. Option ${OPTION_KEYS[index]} is the answer.`
+      : `Incorrect. You chose option ${OPTION_KEYS[index]}. The correct answer is option ${OPTION_KEYS[rule.answerIndex]}.`);
+  }
+
   function rateRule(status) {
     const run = state.ruleRun;
     if (!run || !run.active) return;
     if (status !== "right" && status !== "wrong") return;
     const rule = currentRule();
-    if (!rule) return;
+    if (!rule || isMcqRule(rule)) return;
     if (!run.revealed) {
       run.revealed = true;
       renderAll();
@@ -1032,14 +1102,21 @@
     const pct = counts.total ? Math.round((counts.revised / counts.total) * 100) : 0;
     const sample = [
       "{",
-      '  "id": "nb-120-r001",',
-      '  "rule_number": 1,',
-      '  "topic": "Difference between \'Each\' and \'Every\'",',
-      '  "type": "error_spotting",',
-      '  "question": "Identify the error in the sentence: ...",',
-      '  "incorrect_sentence": "...",',
-      '  "correct_sentence": "...",',
-      '  "solution": "..."',
+      '  "meta": { "source": "Nimisha Bansal 120 Rules", "format": "mcq_rules_json", "total_rules": 1, "target_exam": "SSC CGL" },',
+      '  "rules": [',
+      "    {",
+      '      "id": "nb-120-r001",',
+      '      "rule_number": 1,',
+      '      "topic": "Difference between \'Each\' and \'Every\'",',
+      '      "type": "error_spotting",',
+      '      "question": "Identify the error in the sentence: ...",',
+      '      "incorrect_sentence": "...",',
+      '      "correct_sentence": "...",',
+      '      "options": ["...", "...", "...", "..."],',
+      '      "answer_index": 0,',
+      '      "solution": "..."',
+      "    }",
+      "  ]",
       "}",
     ].join("\n");
     const chips = rules.map((rule) => {
@@ -1056,7 +1133,7 @@
         </div>`
       : `<div class="nb-empty">
           <span class="nb-empty-title">No rules uploaded yet</span>
-          <p class="nb-empty-text">Upload your Nimisha Bansal 120 Rules JSON. One rule object or a list of rules both work. Rules stay saved in this browser, and your revision marks sync with Google when you sign in.</p>
+          <p class="nb-empty-text">Upload your Nimisha Bansal 120 Rules JSON. A file with meta and rules, a plain list of rules, or one rule object all work. Rules stay saved in this browser, and your revision marks sync with Google when you sign in.</p>
           <pre class="nb-sample">${esc(sample)}</pre>
         </div>`;
     return `<section class="nb-rules" aria-label="Nimisha Bansal 120 Rules">
@@ -1065,7 +1142,7 @@
           <div class="home-kicker">English · Grammar Revision</div>
           <h2 class="nb-title">Nimisha Bansal 120 Rules</h2>
           <p class="nb-sub">${counts.total
-            ? `${counts.total} ${counts.total === 1 ? "rule" : "rules"} uploaded · ${counts.left} not revised · ${counts.wrong} need revision · ${counts.right} got it right`
+            ? `${counts.total} ${counts.total === 1 ? "rule" : "rules"} ready · ${counts.left} not revised · ${counts.wrong} need revision · ${counts.right} got it right`
             : "Upload the 120 Rules sheet and revise each rule: read the question, reveal the correct sentence and solution, then mark it right or for revision."}</p>
         </div>
         <div class="nb-actions">
@@ -1095,6 +1172,11 @@
     const status = ruleStatus(rule);
     const statusText = status === "right" ? "Got it right" : status === "wrong" ? "Need revision" : "";
     const typeLabel = ruleTypeLabel(rule.type);
+    const mcq = isMcqRule(rule);
+    const record = state.progress[rule.id];
+    const answered = status !== "unsolved";
+    const selectedIndex = mcq && record && Number.isInteger(record.selectedOption) ? record.selectedOption : null;
+    const showAnswer = Boolean(run.revealed) || (mcq && answered);
     const sentence = (kind, text) => {
       if (!text) return "";
       return `<div class="rule-sentence rule-sentence--${kind}">
@@ -1102,7 +1184,31 @@
         <p class="rule-sentence-text">${renderRich(text)}</p>
       </div>`;
     };
-    const answerHtml = run.revealed
+    const optionButtons = mcq ? rule.options.map((option, index) => {
+      let className = "option";
+      let mark = "";
+      const isCorrect = index === rule.answerIndex;
+      const isChosen = index === selectedIndex;
+      if (showAnswer && isCorrect) {
+        className += " is-correct";
+        mark = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+      } else if (answered && isChosen) {
+        className += " is-wrong";
+        mark = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+      } else if (answered) {
+        className += " is-dim";
+      }
+      const resultLabel = answered ? (isCorrect ? ", correct answer" : isChosen ? ", your answer, incorrect" : "") : "";
+      return `<button type="button" class="${className}" data-rule-option="${index}"${answered ? " disabled" : ""} aria-label="${esc(`${OPTION_KEYS[index]}. ${plainText(option)}${resultLabel}`)}">` +
+        `<span class="option-badge" aria-hidden="true">${OPTION_KEYS[index]}</span>` +
+        `<span class="option-text" aria-hidden="true">${renderRich(option)}</span>` +
+        `<span class="option-mark" aria-hidden="true">${mark}</span>` +
+        "</button>";
+    }).join("") : "";
+    const mcqResult = mcq && answered
+      ? `<p class="rule-marked">${status === "right" ? "Correct." : `Correct answer: Option ${OPTION_KEYS[rule.answerIndex]}.`} Press Next to move on, or Reset to try again.</p>`
+      : "";
+    const answerHtml = showAnswer
       ? `<div class="rule-answer">
           ${sentence("wrong", rule.incorrectSentence)}
           ${sentence("right", rule.correctSentence)}
@@ -1111,12 +1217,14 @@
             <div class="solution-content">${renderRich(rule.solution)}</div>
           </div>` : ""}
         </div>
-        <div class="rule-rate" role="group" aria-label="Rate this rule">
+        ${mcq ? mcqResult : `<div class="rule-rate" role="group" aria-label="Rate this rule">
           <button type="button" class="rule-rate-btn rule-rate-btn--wrong" data-rule-rate="wrong"><span>Need revision</span><kbd aria-hidden="true">1</kbd></button>
           <button type="button" class="rule-rate-btn rule-rate-btn--right" data-rule-rate="right"><span>Got it right</span><kbd aria-hidden="true">2</kbd></button>
         </div>
-        ${statusText ? `<p class="rule-marked">Last marked: <strong>${statusText}</strong>. Press Next to move on, or Reset to clear.</p>` : ""}`
-      : `<p class="rule-hint">Read the question and think of the correct sentence. Press Show Answer when you are ready.</p>`;
+        ${statusText ? `<p class="rule-marked">Last marked: <strong>${statusText}</strong>. Press Next to move on, or Reset to clear.</p>` : ""}`}`
+      : `<p class="rule-hint">${mcq
+        ? "Choose the correct option. Press Show Answer for the solution."
+        : "Read the question and think of the correct sentence. Press Show Answer when you are ready."}</p>`;
 
     els.arenaInner.innerHTML = `
       <header class="q-head">
@@ -1136,13 +1244,14 @@
         <h2 class="rule-topic-title">${esc(rule.topic)}</h2>
         <div class="q-text rule-question">${renderRich(rule.question)}</div>
       </article>
+      ${mcq ? `<div class="options" role="group" aria-label="Answer options">${optionButtons}</div>` : ""}
       <section class="solution-box rule-reveal" aria-label="Answer">
-        <button type="button" class="solution-toggle${run.revealed ? " is-open" : ""}" data-action="toggle-note" aria-expanded="${run.revealed}" aria-controls="ruleAnswerPanel" aria-keyshortcuts="S" title="${run.revealed ? "Hide answer (S)" : "Show answer (S)"}">
+        ${mcq && answered ? "" : `<button type="button" class="solution-toggle${showAnswer ? " is-open" : ""}" data-action="toggle-note" aria-expanded="${showAnswer}" aria-controls="ruleAnswerPanel" aria-keyshortcuts="S" title="${showAnswer ? "Hide answer (S)" : "Show answer (S)"}">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.6 1 1.5 1 2.5h6c0-1 .3-1.9 1-2.5A6 6 0 0 0 12 3Z"/></svg>
-          <span>${run.revealed ? "Hide Answer" : "Show Answer"}</span>
+          <span>${showAnswer ? "Hide Answer" : "Show Answer"}</span>
           <kbd aria-hidden="true">S</kbd>
-        </button>
-        <div class="rule-answer-panel" id="ruleAnswerPanel"${run.revealed ? "" : " hidden"}>${answerHtml}</div>
+        </button>`}
+        <div class="rule-answer-panel" id="ruleAnswerPanel"${showAnswer ? "" : " hidden"}>${answerHtml}</div>
       </section>`;
   }
 
@@ -3463,6 +3572,7 @@
     if (rulesActive()) {
       const rule = currentRule();
       if (!rule) return;
+      state.ruleRun.revealed = false;
       setRuleStatus(rule, "unsolved");
       renderAll();
       announce(`Rule ${rule.ruleNumber} reset.`);
@@ -6034,6 +6144,14 @@
       return;
     }
 
+    const ruleOption = target.closest("[data-rule-option]");
+    if (ruleOption && els.arenaInner.contains(ruleOption)) {
+      if (ruleOption.disabled) return;
+      if (event.detail > 0) ruleOption.blur();
+      answerRule(Number(ruleOption.getAttribute("data-rule-option")));
+      return;
+    }
+
     const ruleRate = target.closest("[data-rule-rate]");
     if (ruleRate && els.arenaInner.contains(ruleRate)) {
       if (event.detail > 0) ruleRate.blur();
@@ -6207,7 +6325,8 @@
     if (key === "1" || key === "2" || key === "3" || key === "4") {
       event.preventDefault();
       if (rulesActive()) {
-        if (key === "1") rateRule("wrong");
+        if (isMcqRule(currentRule())) answerRule(Number(key) - 1);
+        else if (key === "1") rateRule("wrong");
         else if (key === "2") rateRule("right");
         return;
       }
@@ -6217,18 +6336,34 @@
     switch (key) {
       case "a":
         event.preventDefault();
+        if (rulesActive()) {
+          answerRule(0);
+          break;
+        }
         selectIfUnanswered(0);
         break;
       case "b":
         event.preventDefault();
+        if (rulesActive()) {
+          answerRule(1);
+          break;
+        }
         selectIfUnanswered(1);
         break;
       case "c":
         event.preventDefault();
+        if (rulesActive()) {
+          answerRule(2);
+          break;
+        }
         selectIfUnanswered(2);
         break;
       case "d":
         event.preventDefault();
+        if (rulesActive()) {
+          answerRule(3);
+          break;
+        }
         selectIfUnanswered(3);
         break;
       case "h":
