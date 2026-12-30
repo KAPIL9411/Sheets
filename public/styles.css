@@ -6188,3 +6188,462 @@ kbd {
     bottom: calc(132px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* ── 120 Rules card deck ──────────────────────────────────────────────── */
+
+.nb-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.nb-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--canvas);
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.nb-stat strong {
+  color: var(--text);
+  font-family: var(--font-head);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.nb-stat--due strong {
+  color: var(--accent-text);
+}
+
+.nb-stat--mastered strong {
+  color: var(--correct-text);
+}
+
+.nb-cell {
+  position: relative;
+}
+
+.nb-cell.is-due::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.legend-due {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.rc-deck {
+  margin-top: 22px;
+}
+
+.rc-stage {
+  position: relative;
+  perspective: 1800px;
+}
+
+.rc-stage::before,
+.rc-stage::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  top: 9px;
+  right: 12px;
+  bottom: -9px;
+  left: 12px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+  transform: rotate(1.1deg);
+  transform-origin: 50% 100%;
+}
+
+.rc-stage::after {
+  top: 7px;
+  right: 7px;
+  bottom: -5px;
+  left: 17px;
+  opacity: 0.75;
+  transform: rotate(-1.4deg);
+}
+
+.rc-stage.is-entering {
+  animation: rc-deal 0.32s var(--ease);
+}
+
+@keyframes rc-deal {
+  0% { opacity: 0; transform: translateY(12px) scale(0.985); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.rc-card {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  transform-style: preserve-3d;
+  transition: transform 0.52s cubic-bezier(0.2, 0.75, 0.2, 1);
+}
+
+.rc-card.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.rc-face {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 360px;
+  border: 1px solid var(--border-strong);
+  border-radius: 18px;
+  background: var(--surface-raised);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.22);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  overflow: hidden;
+}
+
+.rc-front {
+  padding: 0;
+}
+
+.rc-flip-hit {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+  padding: 26px 28px 24px;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.16s var(--ease);
+}
+
+.rc-flip-hit:hover {
+  background: var(--surface-hover);
+}
+
+.rc-flip-hit:focus-visible {
+  border-radius: 17px;
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+
+.rc-back {
+  padding: 26px 28px 24px;
+  transform: rotateY(180deg);
+}
+
+.rc-face-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.rc-tag {
+  color: var(--accent-text);
+  font-family: var(--font-head);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.rc-chip {
+  padding: 4px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  color: var(--text-2);
+  font-family: var(--font-head);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.rc-chip.is-learning {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.rc-chip.is-again {
+  border-color: var(--wrong-border);
+  background: var(--wrong-bg);
+  color: var(--wrong-text);
+}
+
+.rc-chip.is-mastered {
+  border-color: var(--correct-border);
+  background: var(--correct-bg);
+  color: var(--correct-text);
+}
+
+.rc-topic {
+  display: block;
+  margin-top: 18px;
+  color: var(--text);
+  font-family: var(--font-head);
+  font-size: 27px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: 0.005em;
+}
+
+.rc-prompt {
+  display: block;
+  margin-top: 22px;
+  color: var(--text-3);
+  font-family: var(--font-head);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.rc-sentence {
+  display: block;
+  margin-top: 8px;
+  padding-left: 16px;
+  border-left: 3px solid var(--border-strong);
+  color: var(--text);
+  font-size: calc(23px * var(--reading-scale, 1));
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: -0.005em;
+  overflow-wrap: anywhere;
+}
+
+.rc-flip-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 26px;
+  color: var(--text-2);
+  font-family: var(--font-head);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  transition: color 0.14s var(--ease);
+}
+
+.rc-flip-hint svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rc-flip-hit:hover .rc-flip-hint {
+  color: var(--accent-text);
+}
+
+.rc-topic--back {
+  margin-top: 12px;
+  color: var(--text-2);
+  font-size: 20px;
+}
+
+.rc-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.rc-line {
+  padding: 11px 13px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.rc-line--bad {
+  border-color: var(--wrong-border);
+  background: var(--wrong-bg);
+}
+
+.rc-line--good {
+  border-color: var(--correct-border);
+  background: var(--correct-bg);
+}
+
+.rc-line-tag {
+  display: inline-block;
+  font-family: var(--font-head);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.rc-line--bad .rc-line-tag {
+  color: var(--wrong-text);
+}
+
+.rc-line--good .rc-line-tag {
+  color: var(--correct-text);
+}
+
+.rc-line p {
+  margin: 4px 0 0;
+  color: var(--text);
+  font-size: calc(16.5px * var(--reading-scale, 1));
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.rc-why {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--canvas);
+}
+
+.rc-why-tag {
+  display: inline-block;
+  color: var(--accent-text);
+  font-family: var(--font-head);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.rc-why p {
+  margin: 4px 0 0;
+  color: var(--text);
+  font-size: calc(15.5px * var(--reading-scale, 1));
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.rc-rate {
+  display: flex;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 18px;
+}
+
+.rc-rate-btn {
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 8px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  font-family: var(--font-head);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.14s var(--ease), border-color 0.14s var(--ease), color 0.14s var(--ease), transform 0.1s var(--ease);
+}
+
+.rc-rate-btn:active {
+  transform: translateY(1px);
+}
+
+.rc-rate-btn--again {
+  border-color: var(--wrong-border);
+  background: var(--wrong-bg);
+  color: var(--wrong-text);
+}
+
+.rc-rate-btn--again:hover {
+  background: var(--wrong-border);
+  color: #ffffff;
+}
+
+.rc-rate-btn--got {
+  border-color: var(--correct-border);
+  background: var(--correct-bg);
+  color: var(--correct-text);
+}
+
+.rc-rate-btn--got:hover {
+  background: var(--correct-border);
+  color: #ffffff;
+}
+
+.rc-rate-btn kbd {
+  opacity: 0.7;
+}
+
+.rc-note {
+  margin: 20px 0 0;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+@media (max-width: 599px) {
+  .rc-face {
+    min-height: 320px;
+    border-radius: 14px;
+  }
+
+  .rc-flip-hit {
+    padding: 20px 18px 18px;
+  }
+
+  .rc-back {
+    padding: 20px 18px 18px;
+  }
+
+  .rc-topic {
+    font-size: 22px;
+  }
+
+  .rc-sentence {
+    font-size: calc(20px * var(--reading-scale, 1));
+  }
+
+  .rc-rate-btn {
+    min-height: 44px;
+    font-size: 15px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rc-card {
+    transition: none;
+  }
+
+  .rc-stage.is-entering {
+    animation: none;
+  }
+
+  .rc-card.is-flipped .rc-front,
+  .rc-card:not(.is-flipped) .rc-back {
+    visibility: hidden;
+  }
+}

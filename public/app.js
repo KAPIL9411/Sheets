@@ -9,6 +9,7 @@
     progress: "ssc-progress-v1",
     customSheets: "ssc-custom-sheets-v1",
     rules: "ssc-eng-rules-v1",
+    rulesSrs: "ssc-rule-srs-v1",
     sheetsPending: "ssc-sheets-pending-v1",
     settings: "ssc-settings-v1",
     queue: "ssc-sync-queue-v1",
@@ -204,6 +205,9 @@
   const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
   const RULES_SHEET_ID = "eng-nb-120-rules";
   const RULES_CHAPTER_ID = "nb-120-rules";
+  const RULE_REVIEW_DAYS = [1, 3, 7, 14, 30];
+  const RULE_MASTER_STAGE = 4;
+  const DAY_MS = 24 * 60 * 60 * 1000;
   const MAX_QUESTIONS = 500;
   const MAX_TIME_SEC = 86400;
   const CLIENT_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
@@ -287,6 +291,7 @@
     hierarchy: [],
     customSheets: [],
     rules: [],
+    ruleSrs: Object.create(null),
     ruleRun: { active: false, queue: [], index: 0, revealed: false },
     progress: Object.create(null),
     activeSheetId: null,
@@ -862,6 +867,65 @@
     return writeJSON(STORAGE.rules, list);
   }
 
+  // ── Rule card scheduling (local spaced repetition) ─────────────────────
+
+  function loadRuleSrs() {
+    const raw = readJSON(STORAGE.rulesSrs, {});
+    const out = Object.create(null);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+    for (const [ruleId, entry] of Object.entries(raw)) {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+      const stage = clampInt(entry.stage, 0, RULE_REVIEW_DAYS.length, 0);
+      const days = clampInt(entry.days, 0, 365, stage ? RULE_REVIEW_DAYS[stage - 1] : 0);
+      const dueAt = Number(entry.dueAt);
+      out[ruleId] = { stage, days, dueAt: Number.isFinite(dueAt) ? dueAt : 0 };
+    }
+    return out;
+  }
+
+  function saveRuleSrs() {
+    return writeJSON(STORAGE.rulesSrs, state.ruleSrs);
+  }
+
+  function ruleReviewInfo(rule) {
+    const status = ruleStatus(rule);
+    if (status === "unsolved") return { status, stage: 0, days: 0, dueAt: 0, due: false };
+    const entry = state.ruleSrs[rule.id];
+    if (entry) {
+      return { status, stage: entry.stage, days: entry.days, dueAt: entry.dueAt, due: entry.dueAt <= Date.now() };
+    }
+    // Cards answered before card scheduling existed: use the saved attempt record.
+    const record = state.progress[rule.id];
+    const last = record && record.lastAttemptedAt ? Date.parse(record.lastAttemptedAt) : 0;
+    if (status === "wrong" || !Number.isFinite(last) || !last) {
+      return { status, stage: 0, days: 0, dueAt: 0, due: true };
+    }
+    const stage = clampInt(record.attempts, 1, RULE_REVIEW_DAYS.length, 1);
+    const days = RULE_REVIEW_DAYS[stage - 1];
+    const dueAt = last + days * DAY_MS;
+    return { status, stage, days, dueAt, due: dueAt <= Date.now() };
+  }
+
+  function markRuleReviewed(rule, status) {
+    if (!rule) return;
+    const now = Date.now();
+    const prev = state.ruleSrs[rule.id];
+    if (status === "right") {
+      const stage = Math.min((prev ? prev.stage : 0) + 1, RULE_REVIEW_DAYS.length);
+      const days = RULE_REVIEW_DAYS[stage - 1];
+      state.ruleSrs[rule.id] = { stage, days, dueAt: now + days * DAY_MS };
+    } else {
+      state.ruleSrs[rule.id] = { stage: 0, days: 0, dueAt: now };
+    }
+    saveRuleSrs();
+  }
+
+  function clearRuleReviewed(ruleId) {
+    if (!ruleId || !(ruleId in state.ruleSrs)) return;
+    delete state.ruleSrs[ruleId];
+    saveRuleSrs();
+  }
+
   function ruleById(ruleId) {
     return state.rules.find((rule) => rule.id === ruleId) || null;
   }
@@ -881,6 +945,23 @@
     }
     const total = state.rules.length;
     return { total, right, wrong, revised: right + wrong, left: total - right - wrong };
+  }
+
+  function ruleDueCount() {
+    let due = 0;
+    for (const rule of state.rules) {
+      if (ruleReviewInfo(rule).due) due += 1;
+    }
+    return due;
+  }
+
+  function ruleMasteredCount() {
+    let mastered = 0;
+    for (const rule of state.rules) {
+      const info = ruleReviewInfo(rule);
+      if (info.status === "right" && info.stage >= RULE_MASTER_STAGE) mastered += 1;
+    }
+    return mastered;
   }
 
   function ruleTypeLabel(type) {
@@ -1006,14 +1087,20 @@
 
   function startRuleRun(mode, startRuleId) {
     if (state.rules.length === 0) {
-      showToast("Import the 120 Rules JSON first.");
+      showToast("No rule cards are available yet.");
       return;
     }
     state.subject = "English";
     let queue = state.rules.slice().sort(compareRules);
-    if (mode === "weak") queue = queue.filter((rule) => ruleStatus(rule) === "wrong");
+    if (mode === "weak") {
+      queue = queue.filter((rule) => ruleStatus(rule) === "wrong");
+    } else if (mode === "due") {
+      queue = queue.filter((rule) => ruleReviewInfo(rule).due);
+    }
     if (queue.length === 0) {
-      showToast("No weak rules yet. Mark rules as Need revision first.");
+      showToast(mode === "due"
+        ? "No cards are due today. Start Cards to learn new rules."
+        : mode === "weak" ? "No weak cards yet. Mark cards as Again first." : "No cards in this deck.");
       return;
     }
     let index = startRuleId ? queue.findIndex((rule) => rule.id === startRuleId) : 0;
@@ -1029,7 +1116,7 @@
     saveSettings();
     renderAll({ scrollTop: true });
     closeDrawers({ restoreFocus: false });
-    announce(`Rules revision started with ${queue.length} rules.`);
+    announce(`Card deck started with ${queue.length} ${queue.length === 1 ? "card" : "cards"}.`);
   }
 
   function openRuleAt(index) {
@@ -1046,29 +1133,45 @@
     openRuleAt(run.index + direction);
   }
 
+  function applyCardFlip(flipped) {
+    const card = els.arenaInner.querySelector("[data-rule-card]");
+    if (!card) return false;
+    card.classList.toggle("is-flipped", flipped);
+    const front = card.querySelector(".rc-front");
+    const back = card.querySelector(".rc-back");
+    // Move focus out of the face that is about to hide, then mark it inert.
+    const active = document.activeElement;
+    if (flipped && active && front && front.contains(active)) active.blur();
+    if (!flipped && active && back && back.contains(active)) active.blur();
+    if (front) {
+      front.inert = flipped;
+      front.setAttribute("aria-hidden", flipped ? "true" : "false");
+    }
+    if (back) {
+      back.inert = !flipped;
+      back.setAttribute("aria-hidden", flipped ? "false" : "true");
+    }
+    const note = els.arenaInner.querySelector("[data-rule-note]");
+    if (note) {
+      const text = note.getAttribute(flipped ? "data-note-back" : "data-note-front");
+      if (text) note.textContent = text;
+    }
+    return true;
+  }
+
   function toggleRuleAnswer(force) {
     const run = state.ruleRun;
     if (!run || !run.active) return;
-    run.revealed = typeof force === "boolean" ? force : !run.revealed;
-    renderAll();
-  }
-
-  function answerRule(index) {
-    const run = state.ruleRun;
-    if (!run || !run.active) return;
+    const next = typeof force === "boolean" ? force : !run.revealed;
+    if (next === run.revealed) return;
+    run.revealed = next;
+    if (!applyCardFlip(next)) renderAll();
+    renderFooter();
     const rule = currentRule();
-    if (!rule || !isMcqRule(rule)) return;
-    if (!Number.isInteger(index) || index < 0 || index > 3) return;
-    if (ruleStatus(rule) !== "unsolved") return;
-    run.revealed = true;
-    const isRight = index === rule.answerIndex;
-    setRuleStatus(rule, isRight ? "right" : "wrong", index);
-    renderAll();
-    if (isRight) celebrateCorrectOption(index);
-    else reactWrongOption(index, rule.answerIndex);
-    announce(isRight
-      ? `Correct. Option ${OPTION_KEYS[index]} is the answer.`
-      : `Incorrect. You chose option ${OPTION_KEYS[index]}. The correct answer is option ${OPTION_KEYS[rule.answerIndex]}.`);
+    if (rule) {
+      if (next) announce(rule.correctSentence ? `Answer shown. Correct sentence: ${plainText(rule.correctSentence)}` : "Answer shown.");
+      else announce("Card flipped back to the question.");
+    }
   }
 
   function rateRule(status) {
@@ -1076,30 +1179,41 @@
     if (!run || !run.active) return;
     if (status !== "right" && status !== "wrong") return;
     const rule = currentRule();
-    if (!rule || isMcqRule(rule)) return;
+    if (!rule) return;
     if (!run.revealed) {
-      run.revealed = true;
-      renderAll();
+      toggleRuleAnswer(true);
       return;
     }
     setRuleStatus(rule, status);
-    const wasLast = run.index >= run.queue.length - 1;
-    if (!wasLast) {
+    markRuleReviewed(rule, status);
+    const info = ruleReviewInfo(rule);
+    let repeats = false;
+    // A missed card returns once at the end of the same deck.
+    if (status === "wrong" && run.queue.indexOf(rule.id) === run.queue.lastIndexOf(rule.id) && run.queue.length < 300) {
+      run.queue.push(rule.id);
+      repeats = true;
+    }
+    const hasNext = run.index < run.queue.length - 1;
+    if (hasNext) {
       run.index += 1;
       run.revealed = false;
       renderAll({ scrollTop: true });
     } else {
       renderAll();
     }
-    const label = status === "right" ? "got it right" : "need revision";
-    announce(`Rule ${rule.ruleNumber} marked ${label}.`);
-    if (wasLast) showToast(`Last rule in this session marked ${label}.`);
+    const label = status === "right"
+      ? `Got it. Next review in ${info.days} ${info.days === 1 ? "day" : "days"}.`
+      : repeats ? "Again. This card comes back at the end of the deck." : "Again. This card stays due for review.";
+    announce(`Rule ${rule.ruleNumber}: ${label}`);
+    if (!hasNext) showToast("Deck complete. All cards in this session are done.");
   }
 
   function renderRulesPanel() {
     const rules = state.rules;
     const counts = ruleCounts();
     const pct = counts.total ? Math.round((counts.revised / counts.total) * 100) : 0;
+    const dueCount = ruleDueCount();
+    const masteredCount = ruleMasteredCount();
     const sample = [
       "{",
       '  "meta": { "source": "Nimisha Bansal 120 Rules", "format": "mcq_rules_json", "total_rules": 1, "target_exam": "SSC CGL" },',
@@ -1121,42 +1235,67 @@
     ].join("\n");
     const chips = rules.map((rule) => {
       const status = ruleStatus(rule);
+      const info = ruleReviewInfo(rule);
       const label = status === "right" ? "Got it right" : status === "wrong" ? "Need revision" : "Not revised yet";
-      return `<button type="button" class="nb-cell is-${status}" data-rule-open="${esc(rule.id)}" aria-label="${esc(`Rule ${rule.ruleNumber}: ${rule.topic}, ${label}`)}" title="${esc(`Rule ${rule.ruleNumber}: ${rule.topic}`)}">${rule.ruleNumber}</button>`;
+      const classes = ["nb-cell", `is-${status}`];
+      if (info.due) classes.push("is-due");
+      return `<button type="button" class="${classes.join(" ")}" data-rule-open="${esc(rule.id)}" aria-label="${esc(`Rule ${rule.ruleNumber}: ${rule.topic}, ${label}${info.due ? ", due for review" : ""}`)}" title="${esc(`Rule ${rule.ruleNumber}: ${rule.topic}${info.due ? " · due for review" : ""}`)}">${rule.ruleNumber}</button>`;
     }).join("");
     const listHtml = rules.length
       ? `<div class="nb-grid" role="group" aria-label="All rules">${chips}</div>
         <div class="palette-legend nb-legend" aria-hidden="true">
           <span><i class="legend-swatch legend-right"></i>Got it right</span>
-          <span><i class="legend-swatch legend-wrong"></i>Need revision</span>
-          <span><i class="legend-swatch legend-current"></i>Click a rule number to revise it</span>
+          <span><i class="legend-swatch legend-wrong"></i>Need practice</span>
+          <span><i class="legend-swatch legend-due"></i>Due for review</span>
+          <span><i class="legend-swatch legend-current"></i>Click a rule number to open that card</span>
         </div>`
       : `<div class="nb-empty">
           <span class="nb-empty-title">No rules uploaded yet</span>
           <p class="nb-empty-text">Upload your Nimisha Bansal 120 Rules JSON. A file with meta and rules, a plain list of rules, or one rule object all work. Rules stay saved in this browser, and your revision marks sync with Google when you sign in.</p>
           <pre class="nb-sample">${esc(sample)}</pre>
         </div>`;
-    return `<section class="nb-rules" aria-label="Nimisha Bansal 120 Rules">
+    return `<section class="nb-rules" aria-label="Nimisha Bansal 120 Rules card deck">
       <header class="nb-head">
         <div class="nb-head-main">
           <div class="home-kicker">English · Grammar Revision</div>
           <h2 class="nb-title">Nimisha Bansal 120 Rules</h2>
           <p class="nb-sub">${counts.total
-            ? `${counts.total} ${counts.total === 1 ? "rule" : "rules"} ready · ${counts.left} not revised · ${counts.wrong} need revision · ${counts.right} got it right`
-            : "Upload the 120 Rules sheet and revise each rule: read the question, reveal the correct sentence and solution, then mark it right or for revision."}</p>
+            ? "A card deck of 120 grammar rules. Recall the fix, flip the card, rate yourself. Cards you miss come back in the same deck, and cards you know return on a 1 → 3 → 7 → 14 → 30 day schedule."
+            : "Upload the 120 Rules sheet to start the card deck."}</p>
         </div>
         <div class="nb-actions">
           <button type="button" class="nb-btn" data-rules-import>Import Rules JSON</button>
-          ${counts.total ? `<button type="button" class="nb-btn nb-btn--primary" data-rules-start="all">Revise All</button>` : ""}
-          ${counts.total ? `<button type="button" class="nb-btn" data-rules-start="weak"${counts.wrong ? "" : " disabled"}>Revise Weak${counts.wrong ? ` (${counts.wrong})` : ""}</button>` : ""}
+          ${counts.total ? `<button type="button" class="nb-btn nb-btn--primary" data-rules-start="all">Start Cards</button>` : ""}
+          ${counts.total ? `<button type="button" class="nb-btn" data-rules-start="due"${dueCount ? "" : " disabled"}>Review Due${dueCount ? ` (${dueCount})` : ""}</button>` : ""}
+          ${counts.total ? `<button type="button" class="nb-btn" data-rules-start="weak"${counts.wrong ? "" : " disabled"}>Weak${counts.wrong ? ` (${counts.wrong})` : ""}</button>` : ""}
         </div>
       </header>
-      ${counts.total ? `<div class="nb-progress" role="img" aria-label="${counts.revised} of ${counts.total} rules revised">
+      ${counts.total ? `<div class="nb-stats" aria-label="Deck summary">
+        <span class="nb-stat"><strong>${counts.total}</strong> cards</span>
+        <span class="nb-stat nb-stat--due"><strong>${dueCount}</strong> due today</span>
+        <span class="nb-stat"><strong>${counts.left}</strong> new</span>
+        <span class="nb-stat nb-stat--mastered"><strong>${masteredCount}</strong> mastered</span>
+      </div>
+      <div class="nb-progress" role="img" aria-label="${counts.revised} of ${counts.total} cards revised">
         <div class="nb-progress-track"><span class="nb-progress-fill" style="width:${pct}%"></span></div>
         <span class="nb-progress-label">${pct}% revised</span>
       </div>` : ""}
       ${listHtml}
     </section>`;
+  }
+
+  var lastRuleCardId = "";
+
+  function ruleCardChip(info) {
+    if (info.status === "unsolved") return { className: "is-new", label: "New" };
+    if (info.status === "wrong") return { className: "is-again", label: "Again" };
+    if (info.stage >= RULE_MASTER_STAGE) return { className: "is-mastered", label: "Mastered" };
+    return { className: "is-learning", label: "Learning" };
+  }
+
+  function ruleCardSolution(rule) {
+    if (!rule.solution) return "";
+    return rule.solution.replace(new RegExp(`^\\s*Rule\\s+${rule.ruleNumber}\\s*[:\\-–—]\\s*`, "i"), "").trim();
   }
 
   function renderRulePractice() {
@@ -1169,67 +1308,60 @@
     }
     const total = run.queue.length;
     const pos = run.index + 1;
-    const status = ruleStatus(rule);
-    const statusText = status === "right" ? "Got it right" : status === "wrong" ? "Need revision" : "";
+    const info = ruleReviewInfo(rule);
+    const chip = ruleCardChip(info);
     const typeLabel = ruleTypeLabel(rule.type);
-    const mcq = isMcqRule(rule);
-    const record = state.progress[rule.id];
-    const answered = status !== "unsolved";
-    const selectedIndex = mcq && record && Number.isInteger(record.selectedOption) ? record.selectedOption : null;
-    const showAnswer = Boolean(run.revealed) || (mcq && answered);
-    const sentence = (kind, text) => {
-      if (!text) return "";
-      return `<div class="rule-sentence rule-sentence--${kind}">
-        <span class="rule-sentence-tag">${kind === "wrong" ? "Incorrect" : "Correct"}</span>
-        <p class="rule-sentence-text">${renderRich(text)}</p>
+    const flipped = Boolean(run.revealed);
+    const entering = lastRuleCardId !== rule.id;
+    lastRuleCardId = rule.id;
+    const padded = String(rule.ruleNumber).padStart(2, "0");
+    const hasWrong = Boolean(rule.incorrectSentence);
+    const prompt = hasWrong ? "Fix this sentence" : "Recall this rule";
+    const frontText = hasWrong ? rule.incorrectSentence : rule.question;
+    const solutionText = ruleCardSolution(rule);
+    const nextDays = RULE_REVIEW_DAYS[Math.min(info.stage + 1, RULE_REVIEW_DAYS.length) - 1];
+    const noteFront = "Say the fix in your head. Tap the card or press Space to flip.";
+    const noteBack = info.status === "wrong"
+      ? "Again brings this card back at the end of this deck."
+      : `Got it schedules the next review in ${nextDays} ${nextDays === 1 ? "day" : "days"}.`;
+    const faces = `
+      <div class="rc-face rc-front"${flipped ? ' aria-hidden="true" inert' : ""}>
+        <button type="button" class="rc-flip-hit" data-rule-flip aria-label="${esc(`Rule ${rule.ruleNumber}: ${prompt}. Flip the card to see the answer.`)}">
+          <span class="rc-face-top">
+            <span class="rc-tag">Rule ${esc(padded)}</span>
+            <span class="rc-chip ${chip.className}">${chip.label}</span>
+          </span>
+          <span class="rc-topic">${esc(rule.topic)}</span>
+          <span class="rc-prompt">${prompt}</span>
+          <span class="rc-sentence">${renderRich(frontText)}</span>
+          <span class="rc-flip-hint">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.5-6.2M21 12a9 9 0 0 1-15.5 6.2M18.5 2v4h-4M5.5 22v-4h4"/></svg>
+            <span>Tap to flip</span>
+            <kbd aria-hidden="true">Space</kbd>
+          </span>
+        </button>
+      </div>
+      <div class="rc-face rc-back"${flipped ? "" : ' aria-hidden="true" inert'}>
+        <div class="rc-face-top">
+          <span class="rc-tag">Rule ${esc(padded)}</span>
+          <span class="rc-chip ${chip.className}">${chip.label}</span>
+        </div>
+        <div class="rc-topic rc-topic--back">${esc(rule.topic)}</div>
+        ${hasWrong || rule.correctSentence ? `<div class="rc-lines">
+          ${hasWrong ? `<div class="rc-line rc-line--bad"><span class="rc-line-tag">Wrong</span><p>${renderRich(rule.incorrectSentence)}</p></div>` : ""}
+          ${rule.correctSentence ? `<div class="rc-line rc-line--good"><span class="rc-line-tag">Right</span><p>${renderRich(rule.correctSentence)}</p></div>` : ""}
+        </div>` : `<div class="rc-lines"><div class="rc-line"><p>${renderRich(rule.question)}</p></div></div>`}
+        ${solutionText ? `<div class="rc-why"><span class="rc-why-tag">The rule</span><p>${renderRich(solutionText)}</p></div>` : ""}
+        <div class="rc-rate" role="group" aria-label="Rate this card">
+          <button type="button" class="rc-rate-btn rc-rate-btn--again" data-rule-rate="wrong"><span>Again</span><kbd aria-hidden="true">1</kbd></button>
+          <button type="button" class="rc-rate-btn rc-rate-btn--got" data-rule-rate="right"><span>Got it</span><kbd aria-hidden="true">2</kbd></button>
+        </div>
       </div>`;
-    };
-    const optionButtons = mcq ? rule.options.map((option, index) => {
-      let className = "option";
-      let mark = "";
-      const isCorrect = index === rule.answerIndex;
-      const isChosen = index === selectedIndex;
-      if (showAnswer && isCorrect) {
-        className += " is-correct";
-        mark = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
-      } else if (answered && isChosen) {
-        className += " is-wrong";
-        mark = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
-      } else if (answered) {
-        className += " is-dim";
-      }
-      const resultLabel = answered ? (isCorrect ? ", correct answer" : isChosen ? ", your answer, incorrect" : "") : "";
-      return `<button type="button" class="${className}" data-rule-option="${index}"${answered ? " disabled" : ""} aria-label="${esc(`${OPTION_KEYS[index]}. ${plainText(option)}${resultLabel}`)}">` +
-        `<span class="option-badge" aria-hidden="true">${OPTION_KEYS[index]}</span>` +
-        `<span class="option-text" aria-hidden="true">${renderRich(option)}</span>` +
-        `<span class="option-mark" aria-hidden="true">${mark}</span>` +
-        "</button>";
-    }).join("") : "";
-    const mcqResult = mcq && answered
-      ? `<p class="rule-marked">${status === "right" ? "Correct." : `Correct answer: Option ${OPTION_KEYS[rule.answerIndex]}.`} Press Next to move on, or Reset to try again.</p>`
-      : "";
-    const answerHtml = showAnswer
-      ? `<div class="rule-answer">
-          ${sentence("wrong", rule.incorrectSentence)}
-          ${sentence("right", rule.correctSentence)}
-          ${rule.solution ? `<div class="solution-panel rule-solution">
-            <div class="solution-head"><span class="solution-label">Solution</span></div>
-            <div class="solution-content">${renderRich(rule.solution)}</div>
-          </div>` : ""}
-        </div>
-        ${mcq ? mcqResult : `<div class="rule-rate" role="group" aria-label="Rate this rule">
-          <button type="button" class="rule-rate-btn rule-rate-btn--wrong" data-rule-rate="wrong"><span>Need revision</span><kbd aria-hidden="true">1</kbd></button>
-          <button type="button" class="rule-rate-btn rule-rate-btn--right" data-rule-rate="right"><span>Got it right</span><kbd aria-hidden="true">2</kbd></button>
-        </div>
-        ${statusText ? `<p class="rule-marked">Last marked: <strong>${statusText}</strong>. Press Next to move on, or Reset to clear.</p>` : ""}`}`
-      : `<p class="rule-hint">${mcq
-        ? "Choose the correct option. Press Show Answer for the solution."
-        : "Read the question and think of the correct sentence. Press Show Answer when you are ready."}</p>`;
 
     els.arenaInner.innerHTML = `
       <header class="q-head">
         <div class="q-head-left">
-          <div class="q-number"><span class="q-number-main">Rule ${rule.ruleNumber}</span><span class="q-number-of">${pos} of ${total}</span></div>
+          <div class="q-number"><span class="q-number-main">Card ${pos}</span><span class="q-number-of">of ${total}</span></div>
           ${typeLabel ? `<span class="q-topic">${esc(typeLabel)}</span>` : ""}
         </div>
         <div class="q-tools">
@@ -1240,18 +1372,13 @@
           </div>
         </div>
       </header>
-      <article class="q-body rule-card">
-        <h2 class="rule-topic-title">${esc(rule.topic)}</h2>
-        <div class="q-text rule-question">${renderRich(rule.question)}</div>
-      </article>
-      ${mcq ? `<div class="options" role="group" aria-label="Answer options">${optionButtons}</div>` : ""}
-      <section class="solution-box rule-reveal" aria-label="Answer">
-        ${mcq && answered ? "" : `<button type="button" class="solution-toggle${showAnswer ? " is-open" : ""}" data-action="toggle-note" aria-expanded="${showAnswer}" aria-controls="ruleAnswerPanel" aria-keyshortcuts="S" title="${showAnswer ? "Hide answer (S)" : "Show answer (S)"}">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.6 1 1.5 1 2.5h6c0-1 .3-1.9 1-2.5A6 6 0 0 0 12 3Z"/></svg>
-          <span>${showAnswer ? "Hide Answer" : "Show Answer"}</span>
-          <kbd aria-hidden="true">S</kbd>
-        </button>`}
-        <div class="rule-answer-panel" id="ruleAnswerPanel"${showAnswer ? "" : " hidden"}>${answerHtml}</div>
+      <section class="rc-deck" aria-label="Grammar rule card">
+        <div class="rc-stage${entering ? " is-entering" : ""}">
+          <div class="rc-card${flipped ? " is-flipped" : ""}" data-rule-card>
+            ${faces}
+          </div>
+        </div>
+        <p class="rc-note" data-rule-note data-note-front="${esc(noteFront)}" data-note-back="${esc(noteBack)}">${esc(flipped ? noteBack : noteFront)}</p>
       </section>`;
   }
 
@@ -3574,6 +3701,7 @@
       if (!rule) return;
       state.ruleRun.revealed = false;
       setRuleStatus(rule, "unsolved");
+      clearRuleReviewed(rule.id);
       renderAll();
       announce(`Rule ${rule.ruleNumber} reset.`);
       return;
@@ -6144,11 +6272,9 @@
       return;
     }
 
-    const ruleOption = target.closest("[data-rule-option]");
-    if (ruleOption && els.arenaInner.contains(ruleOption)) {
-      if (ruleOption.disabled) return;
-      if (event.detail > 0) ruleOption.blur();
-      answerRule(Number(ruleOption.getAttribute("data-rule-option")));
+    const ruleFlip = target.closest("[data-rule-flip]");
+    if (ruleFlip && els.arenaInner.contains(ruleFlip)) {
+      toggleRuleAnswer();
       return;
     }
 
@@ -6325,8 +6451,7 @@
     if (key === "1" || key === "2" || key === "3" || key === "4") {
       event.preventDefault();
       if (rulesActive()) {
-        if (isMcqRule(currentRule())) answerRule(Number(key) - 1);
-        else if (key === "1") rateRule("wrong");
+        if (key === "1") rateRule("wrong");
         else if (key === "2") rateRule("right");
         return;
       }
@@ -6334,37 +6459,27 @@
       return;
     }
     switch (key) {
+      case " ":
+        if (rulesActive() && !interactive) {
+          event.preventDefault();
+          toggleRuleAnswer();
+        }
+        break;
       case "a":
         event.preventDefault();
-        if (rulesActive()) {
-          answerRule(0);
-          break;
-        }
-        selectIfUnanswered(0);
+        if (!rulesActive()) selectIfUnanswered(0);
         break;
       case "b":
         event.preventDefault();
-        if (rulesActive()) {
-          answerRule(1);
-          break;
-        }
-        selectIfUnanswered(1);
+        if (!rulesActive()) selectIfUnanswered(1);
         break;
       case "c":
         event.preventDefault();
-        if (rulesActive()) {
-          answerRule(2);
-          break;
-        }
-        selectIfUnanswered(2);
+        if (!rulesActive()) selectIfUnanswered(2);
         break;
       case "d":
         event.preventDefault();
-        if (rulesActive()) {
-          answerRule(3);
-          break;
-        }
-        selectIfUnanswered(3);
+        if (!rulesActive()) selectIfUnanswered(3);
         break;
       case "h":
         event.preventDefault();
@@ -6628,6 +6743,7 @@
     setSheets(mergeSheets(getBaseSheets(), state.customSheets));
     state.subject = initialSubject(settings.subject);
     state.progress = loadProgress();
+    state.ruleSrs = loadRuleSrs();
     state.revisionHistory = loadRevisionHistory();
     state.revisionPending = loadRevisionPending();
     state.sync.clientId = getClientId();
