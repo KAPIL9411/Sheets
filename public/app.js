@@ -5791,16 +5791,44 @@
     els.arenaInner.innerHTML = `
       <div class="home">
         <header class="home-hero">
+          <div class="home-greeting-row">
+                <div class="home-greeting">
+                  <button type="button" class="icon-btn panel-toggle home-panel-toggle" data-home-toggle aria-label="Collapse sheet library" aria-controls="leftSidebar" aria-expanded="true" title="Collapse sheet library">
+                    <svg class="panel-icon-collapse" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M16 9l-3 3 3 3"/></svg>
+                    <svg class="panel-icon-expand" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M14 9l3 3-3 3"/></svg>
+                  </button>
+                  <span class="home-greeting-text">${esc(homeGreeting())}</span>
+                  <img class="home-greeting-sticker" src="/icons/hanuman-sticker.png?v=1" alt="" width="32" height="32" aria-hidden="true">
+                </div>
+                <div class="home-loop" role="note" aria-label="3-step Maths mastery loop">
+                  <div class="home-loop-step" title="Pause → Solution → Same-day PDF → Notes">
+                    <span class="home-loop-num home-loop-num--1">1</span>
+                    <span class="home-loop-copy">
+                      <span class="home-loop-title">1st Pass <span class="home-loop-muted">(Detail)</span></span>
+                      <span class="home-loop-sub">Pause → Soln → Same-day PDF → Notes</span>
+                    </span>
+                  </div>
+                  <span class="home-loop-arrow" aria-hidden="true">→</span>
+                  <div class="home-loop-step" title="PDF / Fast video · Skip easy Qs">
+                    <span class="home-loop-num home-loop-num--2">2</span>
+                    <span class="home-loop-copy">
+                      <span class="home-loop-title">Fast Repeat <span class="home-loop-muted home-loop-muted--2">×2</span></span>
+                      <span class="home-loop-sub">PDF / Fast video · Skip easy Qs</span>
+                    </span>
+                  </div>
+                  <span class="home-loop-arrow" aria-hidden="true">→</span>
+                  <div class="home-loop-step" title="Subject Mocks → Strategy → Re-revise">
+                    <span class="home-loop-num home-loop-num--3">3</span>
+                    <span class="home-loop-copy">
+                      <span class="home-loop-title">Exam Loop</span>
+                      <span class="home-loop-sub">Subject Mocks → Strategy → Re-revise</span>
+                    </span>
+                  </div>
+                  <span class="home-loop-back">↺ Weakness? Back to 1/2</span>
+                </div>
+          </div>
           <div class="home-hero-top">
             <div class="home-hero-copy">
-              <div class="home-greeting">
-                <button type="button" class="icon-btn panel-toggle home-panel-toggle" data-home-toggle aria-label="Collapse sheet library" aria-controls="leftSidebar" aria-expanded="true" title="Collapse sheet library">
-                  <svg class="panel-icon-collapse" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M16 9l-3 3 3 3"/></svg>
-                  <svg class="panel-icon-expand" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M14 9l3 3-3 3"/></svg>
-                </button>
-                <span class="home-greeting-text">${esc(homeGreeting())}</span>
-                <img class="home-greeting-sticker" src="/icons/hanuman-sticker.png?v=1" alt="" width="32" height="32" aria-hidden="true">
-              </div>
               <h1 class="home-title">What do you want to <span class="home-title-mark">practice</span> today?</h1>
               <p class="home-text">Pick a chapter and a sheet to begin. Your progress is saved automatically.</p>
             </div>
