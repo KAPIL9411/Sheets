@@ -1810,88 +1810,6 @@ kbd {
   min-width: 0;
 }
 
-.home-greeting-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 12px;
-  margin-bottom: 16px;
-}
-
-.home-greeting-row .home-greeting {
-  margin-bottom: 0;
-}
-
-.home-loop {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 100%;
-  min-height: 44px;
-  padding: 5px 12px 5px 10px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--canvas);
-  color: var(--text-2);
-  font-family: var(--font-body);
-  line-height: 1.2;
-  box-sizing: border-box;
-}
-
-.home-loop-step {
-  display: inline-flex;
-  align-items: flex-start;
-  gap: 5px;
-  min-width: 0;
-}
-
-.home-loop-num {
-  flex-shrink: 0;
-  color: var(--text-3);
-  font-size: 9.5px;
-  font-weight: 600;
-  line-height: 1.35;
-}
-
-.home-loop-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-  white-space: nowrap;
-}
-
-.home-loop-title {
-  color: var(--text);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.005em;
-}
-
-.home-loop-muted {
-  color: var(--text-3);
-  font-weight: 400;
-}
-
-.home-loop-sub {
-  color: var(--text-3);
-  font-size: 9px;
-  letter-spacing: 0.005em;
-}
-
-.home-loop-arrow {
-  color: var(--text-3);
-  font-size: 9px;
-  line-height: 1.35;
-}
-
-.home-loop-back {
-  color: var(--text-3);
-  font-size: 9px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
 .home-greeting {
   display: inline-flex;
   align-items: center;
@@ -5631,11 +5549,6 @@ kbd {
     flex-basis: 100%;
   }
 
-  .home-greeting-row {
-    margin-bottom: 12px;
-    gap: 8px;
-  }
-
   .home-greeting {
     margin-bottom: 12px;
     padding: 4px 11px 4px 5px;
@@ -5646,23 +5559,6 @@ kbd {
   .home-greeting-sticker {
     width: 28px;
     height: 28px;
-  }
-
-  .home-greeting-row .home-greeting {
-    margin-bottom: 0;
-  }
-
-  .home-loop {
-    flex-wrap: wrap;
-    gap: 5px 7px;
-    min-height: 0;
-    padding: 5px 9px;
-    border-radius: 14px;
-  }
-
-  .home-loop-arrow,
-  .home-loop-sub {
-    display: none;
   }
 
   .home-title {
