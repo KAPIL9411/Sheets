@@ -1834,8 +1834,8 @@ kbd {
 
 .home-greeting-sticker {
   display: block;
-  width: 24px;
-  height: 24px;
+  width: 32px;
+  height: 32px;
   flex-shrink: 0;
   object-fit: contain;
 }
@@ -5557,8 +5557,8 @@ kbd {
   }
 
   .home-greeting-sticker {
-    width: 21px;
-    height: 21px;
+    width: 28px;
+    height: 28px;
   }
 
   .home-title {
