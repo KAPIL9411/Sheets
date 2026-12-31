@@ -5802,7 +5802,7 @@
                 </div>
                 <div class="home-loop" role="note" aria-label="3-step Maths mastery loop">
                   <div class="home-loop-step" title="Pause → Solution → Same-day PDF → Notes">
-                    <span class="home-loop-num home-loop-num--1">1</span>
+                    <span class="home-loop-num">1</span>
                     <span class="home-loop-copy">
                       <span class="home-loop-title">1st Pass <span class="home-loop-muted">(Detail)</span></span>
                       <span class="home-loop-sub">Pause → Soln → Same-day PDF → Notes</span>
@@ -5810,15 +5810,15 @@
                   </div>
                   <span class="home-loop-arrow" aria-hidden="true">→</span>
                   <div class="home-loop-step" title="PDF / Fast video · Skip easy Qs">
-                    <span class="home-loop-num home-loop-num--2">2</span>
+                    <span class="home-loop-num">2</span>
                     <span class="home-loop-copy">
-                      <span class="home-loop-title">Fast Repeat <span class="home-loop-muted home-loop-muted--2">×2</span></span>
+                      <span class="home-loop-title">Fast Repeat <span class="home-loop-muted">×2</span></span>
                       <span class="home-loop-sub">PDF / Fast video · Skip easy Qs</span>
                     </span>
                   </div>
                   <span class="home-loop-arrow" aria-hidden="true">→</span>
                   <div class="home-loop-step" title="Subject Mocks → Strategy → Re-revise">
-                    <span class="home-loop-num home-loop-num--3">3</span>
+                    <span class="home-loop-num">3</span>
                     <span class="home-loop-copy">
                       <span class="home-loop-title">Exam Loop</span>
                       <span class="home-loop-sub">Subject Mocks → Strategy → Re-revise</span>
