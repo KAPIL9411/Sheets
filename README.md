@@ -128,9 +128,11 @@ For local development, put the same value in `.dev.vars`:
 SHEETS_ADMIN_CODE=your-secret-code
 ```
 
-`.dev.vars` is ignored by git. The secret stays on the server and is never sent in the page code. Without a matching code, `POST /api/sheets` and `DELETE /api/sheets` return `401 invalid_code`. Reading sheets (`GET /api/sheets`) stays public.
+`.dev.vars` is ignored by git. The secret stays on the server and is never sent in the page code. Without a matching code, `POST /api/sheets` and `DELETE /api/sheets` return `401 invalid_code`.
 
-In the app, click **Import Sheet JSON** or the trash icon next to a sheet. A dialog asks for the secret code. The code is checked on the server first and is kept only in this browser tab's `sessionStorage` until the tab closes. Use the trash icon to delete a sheet from the cloud library; the sheet is removed for every visitor on the next load.
+The same secret also locks the whole site while `SHEETS_ADMIN_CODE` is set (`functions/_middleware.js`). A new browser is redirected to `/unlock.html` and enters the code once. The server sets an HttpOnly cookie for one year, and every page, asset and API route opens after that. API calls without the cookie return `401 locked`, so the content stays private even if someone skips the page. Phone QR photo upload (`/note-upload.html` and token uploads) stays open because it uses its own short-lived token. Remove the secret to make the site public again. Changing the secret locks every browser out again.
+
+The unlock page also keeps the verified code in this browser, so **Import Sheet JSON**, **Edit Sheet** and the trash icon do not ask for the code again in that browser. Use the trash icon to delete a sheet from the cloud library; the sheet is removed for every visitor on the next load.
 
 Import from the left sidebar. Maximum file size is 2 MB and a sheet can hold up to 500 questions. A sheet with an existing `sheetId` is replaced; otherwise it is added under its subject and chapter. Question IDs must be unique across all sheets.
 

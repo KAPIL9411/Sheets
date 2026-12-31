@@ -3800,7 +3800,13 @@
 
   function loadSheetCode() {
     try {
-      return sessionStorage.getItem(SHEET_CODE_SESSION_KEY) || "";
+      const sessionCode = sessionStorage.getItem(SHEET_CODE_SESSION_KEY) || "";
+      if (sessionCode) return sessionCode;
+    } catch (error) {
+      /* Session storage can be blocked; try local storage next. */
+    }
+    try {
+      return localStorage.getItem(SHEET_CODE_SESSION_KEY) || "";
     } catch (error) {
       return "";
     }
@@ -3813,6 +3819,12 @@
       else sessionStorage.removeItem(SHEET_CODE_SESSION_KEY);
     } catch (error) {
       /* Session storage can be blocked; the code stays in memory for this tab. */
+    }
+    try {
+      if (sheetCode) localStorage.setItem(SHEET_CODE_SESSION_KEY, sheetCode);
+      else localStorage.removeItem(SHEET_CODE_SESSION_KEY);
+    } catch (error) {
+      /* Local storage can be blocked; the rest of the app still works. */
     }
   }
 
