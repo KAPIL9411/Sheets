@@ -5799,7 +5799,7 @@
                   <svg class="panel-icon-expand" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M14 9l3 3-3 3"/></svg>
                 </button>
                 <span class="home-greeting-text">${esc(homeGreeting())}</span>
-                <span class="home-greeting-wave" aria-hidden="true">👋</span>
+                <img class="home-greeting-sticker" src="/icons/hanuman-sticker.png?v=1" alt="" width="24" height="24" aria-hidden="true">
               </div>
               <h1 class="home-title">What do you want to <span class="home-title-mark">practice</span> today?</h1>
               <p class="home-text">Pick a chapter and a sheet to begin. Your progress is saved automatically.</p>

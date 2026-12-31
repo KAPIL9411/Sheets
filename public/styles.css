@@ -1832,25 +1832,12 @@ kbd {
   padding-top: 1px;
 }
 
-.home-greeting-wave {
-  display: inline-block;
-  font-size: 15px;
-  line-height: 1;
-  transform-origin: 70% 80%;
-  animation: home-wave 0.9s var(--ease) 2;
-}
-
-@keyframes home-wave {
-  0%, 100% { transform: rotate(0deg); }
-  25% { transform: rotate(16deg); }
-  50% { transform: rotate(-8deg); }
-  75% { transform: rotate(12deg); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .home-greeting-wave {
-    animation: none;
-  }
+.home-greeting-sticker {
+  display: block;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  object-fit: contain;
 }
 
 .home-title {
@@ -5569,8 +5556,9 @@ kbd {
     letter-spacing: 0.08em;
   }
 
-  .home-greeting-wave {
-    font-size: 14px;
+  .home-greeting-sticker {
+    width: 21px;
+    height: 21px;
   }
 
   .home-title {
