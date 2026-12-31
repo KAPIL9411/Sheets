@@ -102,7 +102,7 @@ export async function onRequestPost({ request, env }) {
     return json({
       ok: true,
       token,
-      url: `${origin}/note-upload.html?t=${token}${isRevision ? "&k=revision" : ""}`,
+      url: `${origin}/note-upload?t=${token}${isRevision ? "&k=revision" : ""}`,
       expiresAt,
       serverTime: now.toISOString(),
     });

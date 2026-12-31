@@ -113,6 +113,7 @@ async function handleUnlock(request, env) {
 
 function isPhoneUploadAsset(path) {
   return (
+    path === "/note-upload" ||
     path === "/note-upload.html" ||
     path === "/note-upload.js" ||
     path.startsWith("/icons/") ||
