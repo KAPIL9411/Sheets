@@ -26,6 +26,7 @@
     { key: "unsolved", label: "Unsolved", dot: "unsolved" },
     { key: "wrong", label: "Wrong", dot: "wrong" },
     { key: "hard", label: "Hard", dot: "hard" },
+    { key: "revisit", label: "Revisit", dot: "revisit" },
   ];
 
   const OPTION_KEYS = ["A", "B", "C", "D"];
@@ -1724,6 +1725,8 @@
         return status === "wrong";
       case "hard":
         return Boolean(record && record.isHard);
+      case "revisit":
+        return Boolean(record && record.isBookmarked);
       default:
         return true;
     }
@@ -1745,7 +1748,7 @@
   }
 
   function getStatusCounts(sheet) {
-    const counts = { all: 0, unsolved: 0, wrong: 0, hard: 0 };
+    const counts = { all: 0, unsolved: 0, wrong: 0, hard: 0, revisit: 0 };
     for (const question of getTopicQuestions(sheet)) {
       counts.all += 1;
       const record = state.progress[question.id];
@@ -1753,6 +1756,7 @@
       if (status === "unsolved") counts.unsolved += 1;
       else if (status === "wrong") counts.wrong += 1;
       if (record && record.isHard) counts.hard += 1;
+      if (record && record.isBookmarked) counts.revisit += 1;
     }
     return counts;
   }
@@ -4821,11 +4825,13 @@
       const isCurrent = question.id === state.activeQuestionId;
       const classes = ["palette-cell", `is-${status}`];
       if (record && record.isHard) classes.push("is-hard");
+      if (record && record.isBookmarked) classes.push("is-revisit");
       if (isCurrent) classes.push("is-current");
 
       const labels = [`Question ${question.qNo}`, status === "right" ? "Right" : status === "wrong" ? "Wrong" : "Unsolved"];
       if (question.year) labels.push(/^\d{4}$/.test(question.year) ? `Year ${question.year}` : question.year);
       if (record && record.isHard) labels.push("Hard");
+      if (record && record.isBookmarked) labels.push("Revisit");
       if (isCurrent) labels.push("Current");
       return `<button type="button" class="${classes.join(" ")}" data-question-id="${esc(question.id)}"${isCurrent ? ' aria-current="true"' : ""} aria-label="${esc(labels.join(", "))}" title="${esc(labels.slice(0, -1).join(" · ") || labels[0])}">${question.qNo}</button>`;
     }).join("");

@@ -732,6 +732,7 @@ kbd {
 .status-dot--unsolved { background: var(--text-3); }
 .status-dot--wrong { background: var(--wrong-text); }
 .status-dot--hard { background: var(--hard-text); }
+.status-dot--revisit { background: var(--accent); }
 
 .status-count {
   min-width: 18px;
@@ -3288,6 +3289,21 @@ kbd {
   background: var(--hard-text);
 }
 
+.palette-cell.is-revisit {
+  border-color: var(--accent);
+}
+
+.palette-cell.is-revisit::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
 .palette-cell.is-right:hover { color: var(--correct-text); }
 .palette-cell.is-wrong:hover { color: var(--wrong-text); }
 .palette-cell.is-hard:not(.is-right):not(.is-wrong):hover { color: var(--hard-text); }
@@ -3345,6 +3361,21 @@ kbd {
 .legend-current {
   border: 1.5px solid var(--accent);
   background: transparent;
+}
+
+.legend-revisit {
+  border-color: var(--accent);
+}
+
+.legend-revisit::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 
 /* ── Secret code dialog ────────────────────────────────────────────────── */
