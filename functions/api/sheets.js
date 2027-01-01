@@ -130,7 +130,7 @@ function sanitizeSheet(raw) {
     if (seenIds.has(id)) throw new Error(`Question id "${id}" is repeated inside this sheet.`);
     seenIds.add(id);
 
-    const en = requireText(item.en, `questions[${index}].en`, 6000);
+    const en = optionalText(item.en, `questions[${index}].en`, 6000);
     const hi = optionalText(item.hi, `questions[${index}].hi`, 6000);
     const topic = optionalText(item.topic, `questions[${index}].topic`, 100) || "General";
     const note = optionalText(item.note, `questions[${index}].note`, 8000);
@@ -146,12 +146,18 @@ function sanitizeSheet(raw) {
       throw new Error(`Question ${position} ("${id}") needs an answer from 0 to 3.`);
     }
 
+    const rawImage = item.imageUrl !== undefined && item.imageUrl !== null && item.imageUrl !== "" ? item.imageUrl : item.image;
     let imageUrl = "";
-    if (item.imageUrl !== undefined && item.imageUrl !== null && item.imageUrl !== "") {
-      if (!safeImageUrl(item.imageUrl)) {
-        throw new Error(`Question ${position} ("${id}") has an invalid imageUrl.`);
+    if (rawImage !== undefined && rawImage !== null && rawImage !== "") {
+      if (!safeImageUrl(rawImage)) {
+        throw new Error(`Question ${position} ("${id}") has an invalid image.`);
       }
-      imageUrl = item.imageUrl.trim();
+      imageUrl = rawImage.trim();
+    }
+    const imageAlt = optionalText(item.imageAlt, `questions[${index}].imageAlt`, 300);
+
+    if (!en && !imageUrl) {
+      throw new Error(`Question ${position} ("${id}") needs English text or a diagram image.`);
     }
 
     let year = "";
@@ -161,7 +167,7 @@ function sanitizeSheet(raw) {
     }
     const exam = optionalText(item.exam, `questions[${index}].exam`, 120);
 
-    return { id, qNo: position, topic, en, hi, options, answer: item.answer, note, imageUrl, year, exam };
+    return { id, qNo: position, topic, en, hi, options, answer: item.answer, note, imageUrl, imageAlt, year, exam };
   });
 
   return { subject, chapterId, chapterName, sheetId, sheetName, sheetType, questions };

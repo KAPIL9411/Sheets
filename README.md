@@ -153,7 +153,8 @@ Import from the left sidebar. Maximum file size is 2 MB and a sheet can hold up 
       "options": ["20%", "25%", "30%", "15%"],
       "answer": 1,
       "note": "**Profit % = \\frac{1}{4} × 100 = 25%.**",
-      "imageUrl": "https://example.com/figure.png"
+      "image": "https://example.com/figure.png",
+      "imageAlt": "Triangle ABC with angle B = 90 degrees"
     }
   ]
 }
@@ -196,7 +197,8 @@ Rules:
 - Required: `subject`, `chapterId`, `chapterName`, `sheetId`, `sheetName`, non-empty `questions`.
 - Required per question: unique `id`, `en`, four `options`, integer `answer` from `0` to `3`.
 - Optional sheet fields: `sheetType` (`"standard"` by default, or `"pyq"`).
-- Optional per question: `hi` (falls back to English if absent), `topic` (defaults to `General`), `note`, `imageUrl` (http, https, relative or image data URL), `year`, `exam`.
+- Optional per question: `hi` (falls back to English if absent), `topic` (defaults to `General`), `note`, `image` (or the older name `imageUrl`; http, https, relative or image data URL), `imageAlt` (short description of the diagram for screen readers), `year`, `exam`.
+- Diagram questions: for Geometry and Mensuration, `image` can hold the diagram URL. A question can have only a diagram (empty `en` and `hi`), or a diagram plus text. Options and a valid `answer` are still required to solve the question; a draft with empty options or `"answer": null` and `needsReview` must be completed first.
 - `qNo` is ignored on import. Numbering is always reassigned in array order as `1..N`, so sheets cannot collide.
 - Text supports two small helpers: `\frac{a}{b}` for a stacked fraction (write `\\frac` inside JSON) and `**bold**`. All other text is escaped.
 

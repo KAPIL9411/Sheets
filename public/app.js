@@ -620,7 +620,7 @@
       if (seenIds.has(id)) throw new Error(`Question id "${id}" is repeated inside this sheet.`);
       seenIds.add(id);
 
-      const en = requireText(item.en, `questions[${index}].en`, 6000);
+      const en = optionalText(item.en, `questions[${index}].en`, 6000);
       const hi = optionalText(item.hi, `questions[${index}].hi`, 6000);
       const topic = optionalText(item.topic, `questions[${index}].topic`, 100) || "General";
       const note = optionalText(item.note, `questions[${index}].note`, 8000);
@@ -636,13 +636,19 @@
         throw new Error(`Question ${position} ("${id}") needs an answer from 0 to 3.`);
       }
 
+      const rawImage = item.imageUrl !== undefined && item.imageUrl !== null && item.imageUrl !== "" ? item.imageUrl : item.image;
       let imageUrl = "";
-      if (item.imageUrl !== undefined && item.imageUrl !== null && item.imageUrl !== "") {
-        const rawUrl = typeof item.imageUrl === "string" ? item.imageUrl.trim() : "";
+      if (rawImage !== undefined && rawImage !== null && rawImage !== "") {
+        const rawUrl = typeof rawImage === "string" ? rawImage.trim() : "";
         if (!rawUrl || !safeImageUrl(rawUrl)) {
-          throw new Error(`Question ${position} ("${id}") has an imageUrl that is not http(s), relative or an image data URL.`);
+          throw new Error(`Question ${position} ("${id}") has an image that is not http(s), relative or an image data URL.`);
         }
         imageUrl = rawUrl;
+      }
+      const imageAlt = optionalText(item.imageAlt, `questions[${index}].imageAlt`, 300);
+
+      if (!en && !imageUrl) {
+        throw new Error(`Question ${position} ("${id}") needs English text or a diagram image.`);
       }
 
       let year = "";
@@ -662,6 +668,7 @@
         answer: item.answer,
         note,
         imageUrl,
+        imageAlt,
         year,
         exam,
       };
@@ -5915,7 +5922,7 @@
     } else {
       yearLabel = yearText || examText;
     }
-    const questionText = useHindi ? question.hi : question.en;
+    const questionText = useHindi ? question.hi : (question.en || question.hi);
     const imageUrl = question.imageUrl ? safeImageUrl(question.imageUrl) : "";
 
     const optionButtons = question.options.map((option, index) => {
@@ -6016,8 +6023,8 @@
         </div>
       </header>
       <article class="q-body">
-        <div class="q-text" lang="${useHindi ? "hi" : "en"}">${renderRich(questionText)}</div>
-        ${imageUrl ? `<figure class="q-figure"><img src="${esc(imageUrl)}" alt="Figure for question ${question.qNo}" loading="lazy"></figure>` : ""}
+        ${questionText ? `<div class="q-text" lang="${useHindi ? "hi" : "en"}">${renderRich(questionText)}</div>` : ""}
+        ${imageUrl ? `<figure class="q-figure"><img src="${esc(imageUrl)}" alt="${esc(question.imageAlt || `Figure for question ${question.qNo}`)}" loading="lazy"></figure>` : ""}
       </article>
       <div class="options" role="group" aria-label="Answer options">${optionButtons}</div>
       <section class="solution-box" aria-label="Solution">
