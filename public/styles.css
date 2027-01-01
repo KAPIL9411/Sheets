@@ -1387,7 +1387,8 @@ kbd {
 }
 
 .tag-btn--timer.is-active,
-.tag-btn--fullscreen.is-active {
+.tag-btn--fullscreen.is-active,
+.tag-btn--revisit.is-active {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent-text);

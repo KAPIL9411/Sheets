@@ -2931,6 +2931,16 @@
     announce(nextHard ? `Question ${question.qNo} marked as hard.` : `Hard tag removed from question ${question.qNo}.`);
   }
 
+  function toggleRevisit() {
+    const question = getActiveQuestion();
+    if (!question) return;
+    const record = ensureProgress(question.id);
+    const nextRevisit = !record.isBookmarked;
+    updateProgress(question.id, { isBookmarked: nextRevisit });
+    if (!reconcileAfterFilterSensitiveEdit(question.id)) renderAll();
+    announce(nextRevisit ? `Question ${question.qNo} marked for revisit.` : `Revisit tag removed from question ${question.qNo}.`);
+  }
+
   function toggleLanguage(forcedLanguage) {
     const question = getActiveQuestion();
     const next = forcedLanguage === "en" || forcedLanguage === "hi"
@@ -5886,6 +5896,7 @@
     const record = state.progress[question.id] || null;
     const answered = Boolean(record && (record.status === "right" || record.status === "wrong"));
     const isHard = Boolean(record && record.isHard);
+    const isRevisit = Boolean(record && record.isBookmarked);
     const timeSec = record ? record.timeSpentSec : 0;
     const selected = record && Number.isInteger(record.selectedOption) ? record.selectedOption : null;
     const hasHindi = Boolean(question.hi && question.hi.trim());
@@ -5964,6 +5975,10 @@
           ${yearLabel ? `<span class="q-year" title="Previous year question">${esc(yearLabel)}</span>` : ""}
         </div>
         <div class="q-tools">
+          <button type="button" class="tag-btn tag-btn--revisit${isRevisit ? " is-active" : ""}" data-action="toggle-revisit" aria-pressed="${isRevisit}" aria-keyshortcuts="R" title="${isRevisit ? "Remove revisit tag (R)" : "Mark for revisit (R)"}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+            <span>Revisit</span><kbd aria-hidden="true">R</kbd>
+          </button>
           ${state.timedPractice ? `
           <div class="timer${answered ? " is-answered" : ""}" role="timer" aria-label="Time on this question: ${formatTime(timeSec)}">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6M12 2v3"/></svg>
@@ -6379,6 +6394,7 @@
     if (event.detail > 0) actionButton.blur();
 
     if (action === "toggle-hard") toggleHard();
+    else if (action === "toggle-revisit") toggleRevisit();
     else if (action === "toggle-note") toggleNote();
     else if (action === "lang-en") toggleLanguage("en");
     else if (action === "lang-hi") toggleLanguage("hi");
@@ -6496,6 +6512,10 @@
       case "h":
         event.preventDefault();
         toggleHard();
+        break;
+      case "r":
+        event.preventDefault();
+        if (!rulesActive()) toggleRevisit();
         break;
       case "s":
         event.preventDefault();
