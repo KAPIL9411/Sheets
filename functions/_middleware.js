@@ -124,7 +124,7 @@ function isPhoneUploadAsset(path) {
 function isPhoneUploadPost(path, request, url) {
   if (request.method !== "POST") return false;
   if (!url.searchParams.get("token")) return false;
-  return path === "/api/note-image" || path === "/api/revision-sheet";
+  return path === "/api/note-image";
 }
 
 export async function onRequest(context) {
